@@ -1,0 +1,15 @@
+# --- API & framework
+fastapi
+uvicorn
+
+# --- DB
+SQLAlchemy      # Creates SQL statements
+psycopg2-binary  # Sends SQL statements to DB
+
+# --- Validation & config
+pydantic
+python-dotenv
+
+# --- Auth / Security 
+authlib         # Verify OIDC/JWT tokens from Keycloak
+argon2-cffi==23.1.0         # Argon2id password hashing
