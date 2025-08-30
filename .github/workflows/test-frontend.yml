@@ -45,8 +45,8 @@ jobs:
       - name: Preview server & run positive test
         run: |
           npx vite preview --port 5173 &
-          npx wait-on http://localhost:5173
-          npx playwright test tests/positive.spec.ts --reporter=list
+          npx --yes wait-on http://localhost:5173
+          npx --yes @playwright/test test tests/positive.spec.ts --reporter=list
 
       - name: Upload report
         if: always()
@@ -93,8 +93,8 @@ jobs:
       - name: Preview server & run negative test
         run: |
           npx vite preview --port 5173 &
-          npx wait-on http://localhost:5173
-          npx playwright test tests/negative.spec.ts --reporter=list
+          npx --yes wait-on http://localhost:5173
+          npx --yes @playwright/test test tests/negative.spec.ts --reporter=list
 
       - name: Upload report
         if: always()
