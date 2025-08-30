@@ -22,8 +22,8 @@ jobs:
         cd frontend
         npm ci
         npm run build
-        npm exec -- playwright test --config=playwright.config.ts --reporter=list
-    
+        npm exec -- playwright test --config=playwright.config.ts --reporter=list,html
+
     - name: Show HTML report
       run: |
         cd frontend
