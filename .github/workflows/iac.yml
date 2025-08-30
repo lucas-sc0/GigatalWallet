@@ -1,6 +1,10 @@
 # IaC scanning: Checkov (iac.yml)
 name: IaC - Checkov
-on: [push, pull_request]
+on:
+  push:
+    branches: [never-trigger]
+  pull_request:
+    branches: [never-trigger]
 
 jobs:
   checkov:

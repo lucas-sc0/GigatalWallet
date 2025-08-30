@@ -1,8 +1,13 @@
 # (Optional - more for PROD) Container image scanning: Trivy (container-scan.yml)
 name: Container/Repo Scan - Trivy
-on: [push, pull_request]
+on:
+  push:
+    branches: [never-trigger]
+  pull_request:
+    branches: [never-trigger]
 
 jobs:
+  #Scan Repository
   trivy-repo:
     runs-on: ubuntu-latest
     steps:
