@@ -27,9 +27,12 @@ jobs:
     - name: Show HTML report
       run: |
         cd frontend
+        echo "=== playwright-report contents ==="
         ls -la playwright-report || true
-        npx --yes playwright show-report playwright-report || true
-    - uses: actions/upload-artifact@v4
+        echo "Report directory checked; artifact upload will pick up files for download."
+    - name: Upload Playwright report
+      uses: actions/upload-artifact@v4
+      if: ${{ !cancelled() }}
       with:
         name: playwright-report
         path: frontend/playwright-report
