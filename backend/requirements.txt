@@ -14,4 +14,4 @@ python-dotenv
 authlib         # Verify OIDC/JWT tokens from Keycloak
 argon2-cffi==23.1.0         # Argon2id password hashing
 
-urllib3==1.26.0
+urllib3==1.26.5
