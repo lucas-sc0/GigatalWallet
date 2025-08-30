@@ -29,7 +29,8 @@ jobs:
           ls -la node_modules || true
           ls -la node_modules/.bin || true
           # try a local playwright binary first
-          if [ -x ./node_modules/.bin/playwright ]; then
+          if [ -f ./node_modules/.bin/playwright ]; then
+            chmod +x ./node_modules/.bin/playwright || true
             ./node_modules/.bin/playwright install
           else
             echo "local playwright not found, falling back to npx to install and run"
@@ -44,8 +45,9 @@ jobs:
 
       - name: Run positive Playwright test (Playwright will start the server)
         run: |
-          # use the project's installed playwright to avoid version mismatches
-          npm exec -- playwright test --config=playwright.config.ts tests/positive.spec.ts --reporter=list
+          # ensure playwright binary is executable and run via npm exec to use local installation
+          chmod +x ./node_modules/.bin/playwright || true
+          npm exec -- node_modules/.bin/playwright test --config=playwright.config.ts tests/positive.spec.ts --reporter=list
 
       - name: Upload report
         if: always()
@@ -77,7 +79,8 @@ jobs:
           npm ci
           ls -la node_modules || true
           ls -la node_modules/.bin || true
-          if [ -x ./node_modules/.bin/playwright ]; then
+          if [ -f ./node_modules/.bin/playwright ]; then
+            chmod +x ./node_modules/.bin/playwright || true
             ./node_modules/.bin/playwright install --with-deps
           else
             echo "local playwright not found, falling back to npx to install and run"
@@ -91,7 +94,8 @@ jobs:
 
       - name: Run negative Playwright test (Playwright will start the server)
         run: |
-          npm exec -- playwright test --config=playwright.config.ts tests/negative.spec.ts --reporter=list
+          chmod +x ./node_modules/.bin/playwright || true
+          npm exec -- node_modules/.bin/playwright test --config=playwright.config.ts tests/negative.spec.ts --reporter=list
 
       - name: Upload report
         if: always()
