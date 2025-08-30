@@ -23,8 +23,6 @@ jobs:
 
       - name: Install Playwright browsers (robust)
         run: |
-          # avoid permission issues during install
-          npm config set unsafe-perm true
           # ensure dependencies are present
           npm ci
           # diagnostics
@@ -32,11 +30,10 @@ jobs:
           ls -la node_modules/.bin || true
           # try a local playwright binary first
           if [ -x ./node_modules/.bin/playwright ]; then
-            ./node_modules/.bin/playwright install --with-deps
+            ./node_modules/.bin/playwright install
           else
-            echo "local playwright not found, installing CLI globally as fallback"
-            npm i -g @playwright/test
-            npm exec -- playwright install --with-deps || true
+            echo "local playwright not found, falling back to npx to install and run"
+            npx --yes @playwright/test install
           fi
           which playwright || true
           ls -la $(npm bin) || true
@@ -78,20 +75,17 @@ jobs:
 
       - name: Install Playwright browsers (robust)
         run: |
-          npm config set unsafe-perm true
           npm ci
           ls -la node_modules || true
           ls -la node_modules/.bin || true
           if [ -x ./node_modules/.bin/playwright ]; then
             ./node_modules/.bin/playwright install --with-deps
           else
-            echo "local playwright not found, installing CLI globally as fallback"
-            npm i -g @playwright/test
-            npm exec -- playwright install --with-deps || true
+            echo "local playwright not found, falling back to npx to install and run"
+            npx --yes @playwright/test install --with-deps
           fi
           which playwright || true
           ls -la $(npm bin) || true
-          ls -la $(npm bin -g) || true
 
       - name: Build app
         run: npm run build
