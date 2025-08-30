@@ -42,10 +42,8 @@ jobs:
       - name: Build app
         run: npm run build
 
-      - name: Preview server & run positive test
+      - name: Run positive Playwright test (Playwright will start the server)
         run: |
-          npx vite preview --port 5173 &
-          npx --yes wait-on http://localhost:5173
           npx --yes @playwright/test test tests/positive.spec.ts --reporter=list
 
       - name: Upload report
@@ -90,10 +88,8 @@ jobs:
       - name: Build app
         run: npm run build
 
-      - name: Preview server & run negative test
+      - name: Run negative Playwright test (Playwright will start the server)
         run: |
-          npx vite preview --port 5173 &
-          npx --yes wait-on http://localhost:5173
           npx --yes @playwright/test test tests/negative.spec.ts --reporter=list
 
       - name: Upload report
