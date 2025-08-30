@@ -1,105 +1,44 @@
 # Frontend sanity/UI: Playwright
-name: Tests - Frontend (Playwright)
+name: Playwright - Minimal E2E
 
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 
 jobs:
-  e2e-positive:
-    name: E2E - positive (expected PASS)
+  playwright-e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
         with:
           node-version: '20'
 
-      - name: Install deps
+      - name: Install npm deps
         run: npm ci
 
-      - name: Install Playwright browsers (robust)
-        run: |
-          # ensure dependencies are present
-          npm ci
-          # diagnostics
-          ls -la node_modules || true
-          ls -la node_modules/.bin || true
-          # try a local playwright binary first
-          if [ -f ./node_modules/.bin/playwright ]; then
-            chmod +x ./node_modules/.bin/playwright || true
-            ./node_modules/.bin/playwright install
-          else
-            echo "local playwright not found, falling back to npx to install and run"
-            npx --yes @playwright/test install
-          fi
-          which playwright || true
-          ls -la $(npm bin) || true
-          ls -la $(npm bin -g) || true
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps
 
       - name: Build app
         run: npm run build
 
-      - name: Run positive Playwright test (Playwright will start the server)
+      - name: Start preview and wait
         run: |
-          # ensure playwright binary is executable and run via npm exec to use local installation
-          chmod +x ./node_modules/.bin/playwright || true
-          npm exec -- node_modules/.bin/playwright test --config=playwright.config.ts tests/positive.spec.ts --reporter=list
+          npx vite preview --port 5173 & 
+          npx --yes wait-on http://localhost:5173
 
-      - name: Upload report
+      - name: Run Playwright tests
+        run: npx playwright test --config=playwright.config.ts --reporter=list
+
+      - name: Upload Playwright HTML report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report-positive
-          path: frontend/playwright-report
-
-  e2e-negative:
-    name: E2E - negative (expected FAIL)
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    defaults:
-      run:
-        working-directory: frontend
-    # run the negative test in a separate job so GitHub Actions shows a failing job
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-
-      - name: Install deps
-        run: npm ci
-
-      - name: Install Playwright browsers (robust)
-        run: |
-          npm ci
-          ls -la node_modules || true
-          ls -la node_modules/.bin || true
-          if [ -f ./node_modules/.bin/playwright ]; then
-            chmod +x ./node_modules/.bin/playwright || true
-            ./node_modules/.bin/playwright install --with-deps
-          else
-            echo "local playwright not found, falling back to npx to install and run"
-            npx --yes @playwright/test install --with-deps
-          fi
-          which playwright || true
-          ls -la $(npm bin) || true
-
-      - name: Build app
-        run: npm run build
-
-      - name: Run negative Playwright test (Playwright will start the server)
-        run: |
-          chmod +x ./node_modules/.bin/playwright || true
-          npm exec -- node_modules/.bin/playwright test --config=playwright.config.ts tests/negative.spec.ts --reporter=list
-
-      - name: Upload report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: playwright-report-negative
+          name: playwright-report
           path: frontend/playwright-report
