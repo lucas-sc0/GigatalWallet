@@ -1,0 +1,24 @@
+# Dependency scanning: pip-audit (deps.yml)
+name: Dependency Scan - pip-audit
+
+on: [push, pull_request]
+
+jobs:
+  pip_audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install deps
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          python -m pip install pip-audit
+
+      - name: Run pip-audit
+        run: pip-audit -r backend/requirements.txt --strict

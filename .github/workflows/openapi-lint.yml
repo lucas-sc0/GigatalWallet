@@ -1,0 +1,16 @@
+# (Optional) OpenAPI schema lint in CI - For specification API scan
+name: OpenAPI - Spectral Lint
+
+on: [push, pull_request]
+
+jobs:
+  spectral:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install spectral
+        run: npm i -g @stoplight/spectral-cli
+
+      - name: Lint OpenAPI
+        run: spectral lint backend/openapi.yaml
