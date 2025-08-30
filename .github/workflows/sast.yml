@@ -1,0 +1,27 @@
+name: SAST - Semgrep + Bandit
+on: [push, pull_request]
+
+jobs:
+  semgrep-bandit:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      # --- Semgrep (quick, CI ruleset)
+      - name: Install Semgrep
+        run: pipx install semgrep
+      - name: Run Semgrep
+        run: semgrep --error --config p/ci
+
+      # --- Bandit (Python security)
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install Bandit
+        run: pip install bandit
+      - name: Run Bandit (scan backend)
+        working-directory: backend
+        run: bandit -r . -x venv,tests -ll

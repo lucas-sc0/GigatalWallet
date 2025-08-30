@@ -1,0 +1,15 @@
+# IaC scanning: Checkov (iac.yml)
+name: IaC - Checkov
+on: [push, pull_request]
+
+jobs:
+  checkov:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run Checkov (Terraform in infra/)
+        uses: bridgecrewio/checkov-action@master
+        with:
+          directory: infra
+          framework: terraform
+          soft_fail: false
