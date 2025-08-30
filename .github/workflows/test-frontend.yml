@@ -22,7 +22,14 @@ jobs:
         run: npm ci
 
       - name: Install Playwright browsers
-        run: npx playwright install
+        run: |
+          # show node_modules and bin to help debug permission issues if they occur
+          ls -la node_modules || true
+          ls -la node_modules/.bin || true
+          # ensure any installed bin is executable (harmless if not present)
+          chmod +x ./node_modules/.bin/playwright || true
+          # use npm exec to invoke the locally-installed playwright reliably
+          npm exec -- playwright install --with-deps
 
       - name: Build app
         run: npm run build
@@ -59,7 +66,11 @@ jobs:
         run: npm ci
 
       - name: Install Playwright browsers
-        run: npx playwright install
+        run: |
+          ls -la node_modules || true
+          ls -la node_modules/.bin || true
+          chmod +x ./node_modules/.bin/playwright || true
+          npm exec -- playwright install --with-deps
 
       - name: Build app
         run: npm run build
