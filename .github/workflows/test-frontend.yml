@@ -24,19 +24,15 @@ jobs:
         npm run build
         npm exec -- playwright test --config=playwright.config.ts --reporter=list
     
-    - name: Generate Playwright HTML report (CI)
+    - name: Show HTML report
       run: |
-        # show the report directory and attempt to render the HTML report
         cd frontend
         ls -la playwright-report || true
-        # `show-report` will render the HTML report; tolerate failures so uploads still happen
         npx --yes playwright show-report playwright-report || true
     - uses: actions/upload-artifact@v4
-      if: ${{ !cancelled() }}
       with:
         name: playwright-report
-        path: frontend/playwright-report/
-        retention-days: 30
+        path: frontend/playwright-report
 
 
 
