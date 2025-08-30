@@ -4,14 +4,13 @@ name: Tests - Frontend (Playwright)
 on: [push, pull_request]
 
 jobs:
-  e2e:
+  e2e-positive:
+    name: E2E - positive (expected PASS)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: frontend
-
     steps:
       - uses: actions/checkout@v4
 
@@ -28,15 +27,52 @@ jobs:
       - name: Build app
         run: npm run build
 
-      - name: Preview server & run tests
+      - name: Preview server & run positive test
         run: |
           npx vite preview --port 5173 &
           npx wait-on http://localhost:5173
-          npx playwright test
+          npx playwright test tests/positive.spec.ts --reporter=list
 
       - name: Upload report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report
+          name: playwright-report-positive
+          path: frontend/playwright-report
+
+  e2e-negative:
+    name: E2E - negative (expected FAIL)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    # run the negative test in a separate job so GitHub Actions shows a failing job
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install deps
+        run: npm ci
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps
+
+      - name: Build app
+        run: npm run build
+
+      - name: Preview server & run negative test
+        run: |
+          npx vite preview --port 5173 &
+          npx wait-on http://localhost:5173
+          npx playwright test tests/negative.spec.ts --reporter=list
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-negative
           path: frontend/playwright-report
