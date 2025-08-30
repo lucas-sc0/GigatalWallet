@@ -44,7 +44,8 @@ jobs:
 
       - name: Run positive Playwright test (Playwright will start the server)
         run: |
-          npx --yes @playwright/test test tests/positive.spec.ts --reporter=list
+          # use the project's installed playwright to avoid version mismatches
+          npm exec -- playwright test --config=playwright.config.ts tests/positive.spec.ts --reporter=list
 
       - name: Upload report
         if: always()
@@ -90,7 +91,7 @@ jobs:
 
       - name: Run negative Playwright test (Playwright will start the server)
         run: |
-          npx --yes @playwright/test test tests/negative.spec.ts --reporter=list
+          npm exec -- playwright test --config=playwright.config.ts tests/negative.spec.ts --reporter=list
 
       - name: Upload report
         if: always()
