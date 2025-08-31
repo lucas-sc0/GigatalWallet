@@ -50,19 +50,21 @@ jobs:
         uses: zaproxy/action-baseline@v0.12.0
         continue-on-error: true
         with:
-          # Use the urls_file so the baseline spider seeds come from backend/zap-urls.txt
-          urls_file: 'backend/zap-urls.txt'
-          outdir: 'backend/zap-output'
+          # Run baseline against the host root so the spider seeds are discovered
+          target: 'http://localhost:8000'
           cmd_options: '-a -j'
+          # disable issue writing
           allow_issue_writing: false
 
       - name: ZAP Full Active Scan (action)
         uses: zaproxy/action-full-scan@v0.5.0
         with:
           target: 'http://127.0.0.1:8000'
-          outdir: 'backend/zap-output'
-          docker_opts: '--network=host'
-          image: 'owasp/zap2docker-weekly'
+          # use a maintained image name via docker_name (supported input)
+          docker_name: 'owasp/zap2docker-weekly'
+          # pass options to zap-full-scan.py via cmd_options
+          cmd_options: '-m 3 -r zap-full-report.html -J zap-full-report.json'
+          allow_issue_writing: false
 
       - name: Upload ZAP reports
         if: always()
@@ -70,8 +72,8 @@ jobs:
         with:
           name: zap-reports
           path: |
-            backend/zap-output/zap-full-report.html
-            backend/zap-output/zap-full-report.json
+            zap-full-report.html
+            zap-full-report.json
 
       - name: Upload ZAP baseline reports
         if: always()
@@ -79,9 +81,9 @@ jobs:
         with:
           name: zap-baseline-reports
           path: |
-            backend/zap-output/report_html.html
-            backend/zap-output/report_md.md
-            backend/zap-output/report_json.json
+            report_html.html
+            report_md.md
+            report_json.json
 
       - name: List generated ZAP files (diagnostic)
         if: always()
@@ -89,7 +91,7 @@ jobs:
           echo "=== workspace: $(pwd) ==="
           ls -la || true
           echo "=== top-level zap files ==="
-          for f in backend/zap-output/report_html.html backend/zap-output/report_md.md backend/zap-output/report_json.json backend/zap-output/zap-full-report.html backend/zap-output/zap-full-report.json; do
+          for f in report_html.html report_md.md report_json.json zap-full-report.html zap-full-report.json; do
             echo "--- $f ---";
             if [ -f "$f" ]; then
               echo "FOUND $f";
@@ -104,7 +106,7 @@ jobs:
         run: |
           set -euo pipefail
           found=0
-          for f in backend/zap-output/report_json.json backend/zap-output/zap-full-report.json; do
+          for f in report_json.json zap-full-report.json; do
             if [ -f "$f" ]; then
               echo "Checking $f for HIGH alerts..."
               # check site[].alerts[].risk and top-level alerts[].risk, case-insensitive
