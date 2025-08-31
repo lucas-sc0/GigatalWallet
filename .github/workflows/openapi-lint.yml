@@ -34,4 +34,5 @@ jobs:
         run: curl -sfS http://localhost:8000/openapi.json -o backend/openapi.json
 
       - name: Lint OpenAPI
-        run: spectral lint backend/openapi.json
+        # Use the built-in Spectral OpenAPI ruleset so CI doesn't require a repo ruleset file
+        run: spectral lint backend/openapi.json --ruleset "spectral:oas"
