@@ -51,6 +51,24 @@ jobs:
           echo "Checking $REPORT";
           test -f "$REPORT" && echo "FOUND $REPORT" || echo "MISSING $REPORT"
 
+            - name: Create transient failing test (demo)
+        run: |
+          cat > backend/tests/test_intentional_fail.py <<'PY'
+          def test_intentional_fail():
+              assert False, "intentional fail for demo"
+          PY
+
+      - name: Run demo: 1 pass & 1 fail
+        run: |
+          cd backend
+          # run the positive health test (explicit) and the transient failing test
+          pytest -q tests/test_health.py::test_health_positive tests/test_intentional_fail.py::test_intentional_fail --junitxml=pytest-report-demo-${{ matrix.python-version }}.xml || true
+
+      - name: List demo results
+        run: |
+          echo "Demo JUnit file:"
+          ls -la backend/pytest-report-demo-${{ matrix.python-version }}.xml || true
+
       - name: Upload pytest JUnit XML
         if: always()
         uses: actions/upload-artifact@v4
