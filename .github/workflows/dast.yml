@@ -55,6 +55,10 @@ jobs:
           cmd_options: '-a -j'
           # disable issue writing
           allow_issue_writing: false
+          # avoid action-created artifact names that may be rejected by some runners
+          artifact_name: 'zap-baseline-reports'
+          # do not fail the job if the action classifies issues; we handle failures later
+          fail_action: 'continue'
 
       - name: ZAP Full Active Scan (action)
         uses: zaproxy/action-full-scan@v0.5.0
@@ -65,12 +69,16 @@ jobs:
           # pass options to zap-full-scan.py via cmd_options
           cmd_options: '-m 3 -r zap-full-report.html -J zap-full-report.json'
           allow_issue_writing: false
+          # set artifact_name to a safe value (no underscores) to avoid pipeline API 400
+          artifact_name: 'zap-full-reports'
+          # continue on action-defined failures; we will decide job status later
+          fail_action: 'continue'
 
       - name: Upload ZAP reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: zap-reports
+          name: zap-full-reports
           path: |
             zap-full-report.html
             zap-full-report.json
