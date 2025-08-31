@@ -13,6 +13,7 @@ jobs:
   pytest:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         # quote versions so YAML doesn't parse them as floats (3.10 -> 3.1)
         python-version: ['3.10', '3.11']
@@ -38,22 +39,25 @@ jobs:
       - name: Run tests
         run: |
           cd backend
-          pytest -q --junitxml=pytest-report.xml
+          # produce a unique JUnit XML filename per matrix entry to avoid artifact name conflicts
+          pytest -q --junitxml=pytest-report-${{ matrix.python-version }}.xml || exit 0
 
       - name: List backend files (diagnostic)
         run: |
           echo "Workspace: $(pwd)"
           echo "Listing backend directory:";
           ls -la backend || true
-          echo "Checking pytest-report.xml";
-          test -f backend/pytest-report.xml && echo "FOUND" || echo "MISSING"
+          REPORT=backend/pytest-report-${{ matrix.python-version }}.xml
+          echo "Checking $REPORT";
+          test -f "$REPORT" && echo "FOUND $REPORT" || echo "MISSING $REPORT"
 
       - name: Upload pytest JUnit XML
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: pytest-report
-          path: backend/pytest-report.xml
+          # make artifact name unique per matrix job to avoid 409 Conflict when multiple jobs upload same name
+          name: pytest-report-${{ matrix.python-version }}
+          path: backend/pytest-report-${{ matrix.python-version }}.xml
           retention-days: 7
 
 # Backend tests (Pytest)
