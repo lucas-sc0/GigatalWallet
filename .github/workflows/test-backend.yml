@@ -12,6 +12,8 @@ on:
 jobs:
   pytest:
     runs-on: ubuntu-latest
+    env:
+      PYTHONPATH: backend
     strategy:
       fail-fast: false
       matrix:
