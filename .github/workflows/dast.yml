@@ -79,7 +79,7 @@ jobs:
           echo "=== workspace: $(pwd) ==="
           ls -la || true
           echo "=== top-level zap files ==="
-          for f in report_html.html report_md.md report_json.json zap-full-report.html zap-full-report.json; do
+          for f in report_html.html report_md.md report_json.json; do
             echo "--- $f ---";
             if [ -f "$f" ]; then
               echo "FOUND $f";
