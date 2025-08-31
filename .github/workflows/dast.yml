@@ -34,13 +34,24 @@ jobs:
             sleep 2
           done
 
+      - name: Ensure workspace writable for ZAP
+        run: chmod -R a+rw .
+
+      - name: Seed URL file for ZAP
+        run: |
+          cat > backend/zap-urls.txt <<'URLS'
+          http://localhost:8000/api/echo_vuln?q=<script>alert(1)</script>
+          http://localhost:8000/api/echo_safe?q=test
+          URLS
+
       - name: ZAP Baseline Scan
         uses: zaproxy/action-baseline@v0.12.0
         with:
-          target: 'http://localhost:8000'
-          rules_file_name: ''
+          target: ''                   # leave blank when using urls_file
+          urls_file: 'backend/zap-urls.txt'
           cmd_options: '-a'
-
+          open_issues: false           # avoid trying to create issues if disabled
+          
       - name: ZAP Full Active Scan (docker)
         # run a more exhaustive scan that targets OWASP Top 10 vectors
         run: |
