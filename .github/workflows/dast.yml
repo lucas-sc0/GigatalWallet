@@ -47,11 +47,13 @@ jobs:
       - name: ZAP Baseline Scan
         uses: zaproxy/action-baseline@v0.12.0
         with:
-          target: ''                   # leave blank when using urls_file
-          urls_file: 'backend/zap-urls.txt'
-          cmd_options: '-a'
-          open_issues: false           # avoid trying to create issues if disabled
-          
+          # Point at the vulnerable endpoint so the spider/crawler starts there
+          target: 'http://localhost:8000/api/echo_vuln?q=<script>alert(1)</script>'
+          cmd_options: '-a -j'
+          # disable issue writing (this action uses allow_issue_writing)
+          allow_issue_writing: false
+          artifact_name: 'zap-baseline-report'
+
       - name: ZAP Full Active Scan (docker)
         # run a more exhaustive scan that targets OWASP Top 10 vectors
         run: |
