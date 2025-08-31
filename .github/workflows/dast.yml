@@ -81,39 +81,39 @@ jobs:
           ls -la || true
           echo "=== top-level zap files ==="
           for f in report_html.html report_md.md report_json.json zap-full-report.html zap-full-report.json; do
-          echo "--- $f ---";
-          if [ -f "$f" ]; then
-            echo "FOUND $f";
-            ls -la "$f" || true
-          else
-            echo "MISSING $f";
-          fi
+            echo "--- $f ---";
+            if [ -f "$f" ]; then
+              echo "FOUND $f";
+              ls -la "$f" || true
+            else
+              echo "MISSING $f";
+            fi
           done
 
-          - name: Fail on HIGH severity ZAP alerts
-            run: |
-              set -euo pipefail
-              found=0
-              for f in report_json.json zap-full-report.json; do
-                if [ -f "$f" ]; then
-                  echo "Checking $f for HIGH alerts..."
-                  # check site[].alerts[].risk and top-level alerts[].risk, case-insensitive
-                  if jq -e '.site[]?.alerts[]? | select(.risk | test("(?i)^high$"))' "$f" > /dev/null 2>&1; then
-                    echo "Found HIGH alert in $f (site.alerts)"
-                    found=1
-                  fi
-                  if jq -e '.alerts[]? | select(.risk | test("(?i)^high$"))' "$f" > /dev/null 2>&1; then
-                    echo "Found HIGH alert in $f (alerts)"
-                    found=1
-                  fi
-                else
-                  echo "$f not present, skipping"
-                fi
-              done
-              if [ "$found" -eq 1 ]; then
-                echo "High severity alerts found: failing job"
-                exit 1
-              else
-                echo "No high severity alerts found"
-                exit 0
+      - name: Fail on HIGH severity ZAP alerts
+        run: |
+          set -euo pipefail
+          found=0
+          for f in report_json.json zap-full-report.json; do
+            if [ -f "$f" ]; then
+              echo "Checking $f for HIGH alerts..."
+              # check site[].alerts[].risk and top-level alerts[].risk, case-insensitive
+              if jq -e '.site[]?.alerts[]? | select(.risk | test("(?i)^high$"))' "$f" > /dev/null 2>&1; then
+                echo "Found HIGH alert in $f (site.alerts)"
+                found=1
               fi
+              if jq -e '.alerts[]? | select(.risk | test("(?i)^high$"))' "$f" > /dev/null 2>&1; then
+                echo "Found HIGH alert in $f (alerts)"
+                found=1
+              fi
+            else
+              echo "$f not present, skipping"
+            fi
+          done
+          if [ "$found" -eq 1 ]; then
+            echo "High severity alerts found: failing job"
+            exit 1
+          else
+            echo "No high severity alerts found"
+            exit 0
+          fi
