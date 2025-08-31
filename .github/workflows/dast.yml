@@ -46,6 +46,7 @@ jobs:
 
       - name: ZAP Baseline Scan
         uses: zaproxy/action-baseline@v0.12.0
+        continue-on-error: true
         with:
           # URL-encode the attack payload so the scanner accepts the target URL
           target: 'http://localhost:8000/api/echo_vuln?q=%3Cscript%3Ealert%281%29%3C%2Fscript%3E'
@@ -59,6 +60,7 @@ jobs:
           docker run --rm --network=host -v $(pwd):/zap/wrk/:rw -t owasp/zap2docker-stable zap-full-scan.py -t http://127.0.0.1:8000 -m 3 -r zap-full-report.html -J zap-full-report.json
 
       - name: Upload ZAP reports
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: zap-reports
@@ -67,6 +69,7 @@ jobs:
             zap-full-report.json
 
       - name: Upload ZAP baseline reports
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: zap-baseline-reports
@@ -76,6 +79,7 @@ jobs:
             report_json.json
 
       - name: List generated ZAP files (diagnostic)
+        if: always()
         run: |
           echo "=== workspace: $(pwd) ==="
           ls -la || true
@@ -91,6 +95,7 @@ jobs:
           done
 
       - name: Fail on HIGH severity ZAP alerts
+        if: always()
         run: |
           set -euo pipefail
           found=0
