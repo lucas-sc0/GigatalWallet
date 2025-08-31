@@ -40,7 +40,9 @@ jobs:
       - name: Seed URL file for ZAP
         run: |
           cat > backend/zap-urls.txt <<'URLS'
-          http://localhost:8000/api/echo_vuln?q=<script>alert(1)</script>
+          http://localhost:8000/
+          http://localhost:8000/api
+          http://localhost:8000/api/echo_vuln?q=%3Cscript%3Ealert%281%29%3C%2Fscript%3E
           http://localhost:8000/api/echo_safe?q=test
           URLS
 
@@ -48,16 +50,19 @@ jobs:
         uses: zaproxy/action-baseline@v0.12.0
         continue-on-error: true
         with:
-          # URL-encode the attack payload so the scanner accepts the target URL
-          target: 'http://localhost:8000/api/echo_vuln?q=%3Cscript%3Ealert%281%29%3C%2Fscript%3E'
+          # Use the urls_file so the baseline spider seeds come from backend/zap-urls.txt
+          urls_file: 'backend/zap-urls.txt'
+          outdir: 'backend/zap-output'
           cmd_options: '-a -j'
-          # disable issue writing
           allow_issue_writing: false
 
-      - name: ZAP Full Active Scan (docker)
-        # run a more exhaustive scan that targets OWASP Top 10 vectors (use host networking)
-        run: |
-          docker run --rm --network=host -v $(pwd):/zap/wrk/:rw -t owasp/zap2docker-stable zap-full-scan.py -t http://127.0.0.1:8000 -m 3 -r zap-full-report.html -J zap-full-report.json
+      - name: ZAP Full Active Scan (action)
+        uses: zaproxy/action-full-scan@v0.5.0
+        with:
+          target: 'http://127.0.0.1:8000'
+          outdir: 'backend/zap-output'
+          docker_opts: '--network=host'
+          image: 'owasp/zap2docker-weekly'
 
       - name: Upload ZAP reports
         if: always()
@@ -65,8 +70,8 @@ jobs:
         with:
           name: zap-reports
           path: |
-            zap-full-report.html
-            zap-full-report.json
+            backend/zap-output/zap-full-report.html
+            backend/zap-output/zap-full-report.json
 
       - name: Upload ZAP baseline reports
         if: always()
@@ -74,9 +79,9 @@ jobs:
         with:
           name: zap-baseline-reports
           path: |
-            report_html.html
-            report_md.md
-            report_json.json
+            backend/zap-output/report_html.html
+            backend/zap-output/report_md.md
+            backend/zap-output/report_json.json
 
       - name: List generated ZAP files (diagnostic)
         if: always()
@@ -84,7 +89,7 @@ jobs:
           echo "=== workspace: $(pwd) ==="
           ls -la || true
           echo "=== top-level zap files ==="
-          for f in report_html.html report_md.md report_json.json zap-full-report.html zap-full-report.json; do
+          for f in backend/zap-output/report_html.html backend/zap-output/report_md.md backend/zap-output/report_json.json backend/zap-output/zap-full-report.html backend/zap-output/zap-full-report.json; do
             echo "--- $f ---";
             if [ -f "$f" ]; then
               echo "FOUND $f";
@@ -99,7 +104,7 @@ jobs:
         run: |
           set -euo pipefail
           found=0
-          for f in report_json.json zap-full-report.json; do
+          for f in backend/zap-output/report_json.json backend/zap-output/zap-full-report.json; do
             if [ -f "$f" ]; then
               echo "Checking $f for HIGH alerts..."
               # check site[].alerts[].risk and top-level alerts[].risk, case-insensitive
