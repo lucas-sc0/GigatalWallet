@@ -49,39 +49,16 @@ jobs:
       - name: ZAP Baseline Scan
         uses: zaproxy/action-baseline@v0.12.0
         continue-on-error: true
+        env:
+          GITHUB_TOKEN: ''
         with:
           # Run baseline against the host root so the spider seeds are discovered
           target: 'http://localhost:8000'
-          # do not pass a GitHub token so the action won't call the pipeline artifact API
-          token: ''
           cmd_options: '-a -j'
           # disable issue writing
           allow_issue_writing: false
           # do not fail the job if the action classifies issues; we handle failures later
           fail_action: 'continue'
-
-  # ZAP full active scan removed: Docker image pulls on the hosted runners were failing
-  # (pull access denied). We keep the baseline scan (passive) which produces report_html
-  # and report_json. If you need a full active scan, run it from a self-hosted runner
-  # that can pull Docker images or configure DockerHub auth.
-      - name: ZAP Baseline Scan
-        uses: zaproxy/action-baseline@v0.12.0
-        continue-on-error: true
-        with:
-          # URL-encode the attack payload so the scanner accepts the target URL
-          target: 'http://localhost:8000/api/echo_vuln?q=%3Cscript%3Ealert%281%29%3C%2Fscript%3E'
-          cmd_options: '-a -j'
-          # disable issue writing
-          allow_issue_writing: false
-
-      - name: Upload ZAP reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: zap-reports
-          path: |
-            zap-full-report.html
-            zap-full-report.json
 
       - name: Upload ZAP baseline reports
         if: always()
@@ -90,8 +67,8 @@ jobs:
           name: zap-baseline-reports
           path: |
             report_html.html
-            report_md.md
             report_json.json
+            report_md.md
 
 
   # (old full-scan upload removed)
