@@ -9,8 +9,15 @@ def echo_safe(q: str = ""):
     return {"echo": q}
 
 
+# @router.get("/echo_vuln")
+# def echo_vuln(q: str = ""):
+#     """Vulnerable echo: returns raw HTML with user input (reflected XSS) intentionally for DAST testing."""
+#     content = f"<html><body>{q}</body></html>"
+#     return Response(content=content, media_type="text/html")
+
+# Make it safe:
 @router.get("/echo_vuln")
 def echo_vuln(q: str = ""):
-    """Vulnerable echo: returns raw HTML with user input (reflected XSS) intentionally for DAST testing."""
-    content = f"<html><body>{q}</body></html>"
-    return Response(content=content, media_type="text/html")
+    escaped = html.escape(q)
+    content = f"<html><body>{escaped}</body></html>"
+    return HTMLResponse(content=content)
