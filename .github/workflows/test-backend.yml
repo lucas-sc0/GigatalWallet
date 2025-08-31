@@ -53,14 +53,15 @@ jobs:
 
       - name: Create transient failing test (demo)
         run: |
-          echo "def test_intentional_fail():" > backend/tests/test_intentional_fail.py
-          echo "    assert False, \"intentional fail for demo\"" >> backend/tests/test_intentional_fail.py
+          # write transient failing test into the existing app tests directory
+          echo "def test_intentional_fail():" > backend/app/tests/test_intentional_fail.py
+          echo "    assert False, \"intentional fail for demo\"" >> backend/app/tests/test_intentional_fail.py
 
       - name: Run demo (1 pass, 1 fail)
         run: |
           cd backend
-          # run the positive health test (explicit) and the transient failing test
-          pytest -q tests/test_health.py::test_health_positive tests/test_intentional_fail.py::test_intentional_fail --junitxml=backend/pytest-report-demo-${{ matrix.python-version }}.xml || true
+          # run the positive health test (explicit) and the transient failing test (both under app/tests)
+          pytest -q app/tests/test_health.py::test_health_positive app/tests/test_intentional_fail.py::test_intentional_fail --junitxml=backend/pytest-report-demo-${{ matrix.python-version }}.xml || true
 
       - name: List demo results
         run: |
