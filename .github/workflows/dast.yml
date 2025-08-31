@@ -52,7 +52,6 @@ jobs:
           cmd_options: '-a -j'
           # disable issue writing
           allow_issue_writing: false
-          artifact_name: 'zap-baseline-report'
 
       - name: ZAP Full Active Scan (docker)
         # run a more exhaustive scan that targets OWASP Top 10 vectors (use host networking)
@@ -66,3 +65,12 @@ jobs:
           path: |
             zap-full-report.html
             zap-full-report.json
+
+      - name: Upload ZAP baseline reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: zap-baseline-reports
+          path: |
+            report_html.html
+            report_md.md
+            report_json.json
