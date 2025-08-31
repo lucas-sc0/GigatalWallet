@@ -61,7 +61,7 @@ jobs:
       - name: Run demo (1 pass, 1 fail)
         run: |
           # run from repo root with backend on PYTHONPATH so imports resolve
-          PYTHONPATH=backend pytest -q app/tests/test_health.py::test_health_positive app/tests/test_intentional_fail.py::test_intentional_fail --junitxml=backend/pytest-report-demo-${{ matrix.python-version }}.xml || true
+          PYTHONPATH=backend pytest -q backend/app/tests/test_health.py::test_health_positive backend/app/tests/test_intentional_fail.py::test_intentional_fail --junitxml=backend/pytest-report-demo-${{ matrix.python-version }}.xml || true
 
       - name: List demo results
         run: |
