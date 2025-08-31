@@ -40,9 +40,8 @@ jobs:
 
       - name: Run tests
         run: |
-          cd backend
-          # produce a unique JUnit XML filename per matrix entry to avoid artifact name conflicts
-          pytest -q --junitxml=pytest-report-${{ matrix.python-version }}.xml || exit 0
+          # run from repo root but add backend to PYTHONPATH so `app` package is importable
+          PYTHONPATH=backend pytest -q --junitxml=backend/pytest-report-${{ matrix.python-version }}.xml || exit 0
 
       - name: List backend files (diagnostic)
         run: |
@@ -61,9 +60,8 @@ jobs:
 
       - name: Run demo (1 pass, 1 fail)
         run: |
-          cd backend
-          # run the positive health test (explicit) and the transient failing test (both under app/tests)
-          pytest -q app/tests/test_health.py::test_health_positive app/tests/test_intentional_fail.py::test_intentional_fail --junitxml=backend/pytest-report-demo-${{ matrix.python-version }}.xml || true
+          # run from repo root with backend on PYTHONPATH so imports resolve
+          PYTHONPATH=backend pytest -q app/tests/test_health.py::test_health_positive app/tests/test_intentional_fail.py::test_intentional_fail --junitxml=backend/pytest-report-demo-${{ matrix.python-version }}.xml || true
 
       - name: List demo results
         run: |
