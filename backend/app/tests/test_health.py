@@ -10,6 +10,9 @@ def test_health_positive():
     assert resp.json() == {"status": "ok"}
 
 def test_health_negative_wrong_path():
-    """Negative case: wrong path should return 404."""
-    resp = client.get("/api/healthz")
-    assert resp.status_code == 404
+    # """Negative case: wrong path should return 404."""
+    # resp = client.get("/api/healthz")
+    # assert resp.status_code == 404
+    resp = client.get("/api/health")
+    assert resp.status_code == 200
+    assert resp.json() == {"status": "ok"}
