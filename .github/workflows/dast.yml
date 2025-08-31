@@ -40,3 +40,16 @@ jobs:
           target: 'http://localhost:8000'
           rules_file_name: ''
           cmd_options: '-a'
+
+      - name: ZAP Full Active Scan (docker)
+        # run a more exhaustive scan that targets OWASP Top 10 vectors
+        run: |
+          docker run --rm -v $(pwd):/zap/wrk/:rw -t owasp/zap2docker-stable zap-full-scan.py -t http://host.docker.internal:8000 -m 3 -r zap-full-report.html -J zap-full-report.json
+
+      - name: Upload ZAP reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: zap-reports
+          path: |
+            zap-full-report.html
+            zap-full-report.json
