@@ -56,7 +56,7 @@ jobs:
         run: |
           # write transient failing test into the existing app tests directory
           echo "def test_intentional_fail():" > backend/app/tests/test_intentional_fail.py
-          echo "    assert True, \"intentional fail for demo\"" >> backend/app/tests/test_intentional_fail.py
+          echo "    assert False, \"intentional fail for demo\"" >> backend/app/tests/test_intentional_fail.py
 
       - name: Run demo (1 pass, 1 fail)
         run: |
