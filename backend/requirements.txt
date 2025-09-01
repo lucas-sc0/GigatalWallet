@@ -5,7 +5,7 @@ click
 
 # --- DB
 SQLAlchemy      # Creates SQL statements
-psycopg2-binary  # Sends SQL statements to DB
+psycopg-binary  # Sends SQL statements to DB
 
 # --- Validation & config
 pydantic

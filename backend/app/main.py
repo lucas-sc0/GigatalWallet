@@ -1,12 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from .routers import health
-from .routers import demos
-from .routers import bank #to be removed after test
-
-# security middleware
-from .middleware.security import SecurityHeadersMiddleware
-
+from .routers import health, user, wallet
 
 app = FastAPI(title="Digital Wallet API")
 
@@ -25,38 +19,3 @@ app.add_middleware(
 
 # Routers
 app.include_router(health.router)
-app.include_router(demos.router)
-app.include_router(bank.router) #to be removed after test
-
-
-@app.get("/")
-def root():
-    """Return a small welcome body so scanners don't 404 the site root."""
-    return {"message": "Digital Wallet API"}
-
-
-@app.get("/api")
-def api_index():
-    return {"api": "available"}
-
-
-# respond to common crawler/static file requests to avoid 404 noise during scans
-@app.get('/favicon.ico')
-def favicon():
-    # no content; return 204 so scanners assume no icon but it's not a 404
-    from fastapi.responses import Response
-    return Response(status_code=204)
-
-
-@app.get('/robots.txt')
-def robots_txt():
-    from fastapi.responses import PlainTextResponse
-    # disallow nothing by default; adjust for production
-    return PlainTextResponse("User-agent: *\nDisallow:")
-
-
-@app.get('/sitemap.xml')
-def sitemap_xml():
-    from fastapi.responses import PlainTextResponse
-    # minimal sitemap; scanners only need a 200 to avoid 404
-    return PlainTextResponse("<?xml version=\"1.0\" encoding=\"UTF-8\"?><urlset></urlset>", media_type='application/xml')
