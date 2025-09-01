@@ -1,6 +1,7 @@
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.types import ASGIApp, Receive, Scope, Send
 from fastapi import Request
+import os
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
@@ -35,7 +36,31 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 
         # Content Security Policy - keep this conservative; adjust for your frontend needs.
         # NOTE: overly strict CSP may break legitimate frontend functionality; tailor in production.
-        csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none';"
+        # Only relax CSP for the documentation pages when running locally or when the
+        # DEV_REDOC_ALLOW environment variable is set. This minimizes risk by keeping
+        # the relaxed policy scoped to `/redoc` and `/docs`.
+        allow_docs = os.environ.get("DEV_REDOC_ALLOW", "").lower() in ("1", "true", "yes")
+        is_local = request.url.hostname in ("localhost", "127.0.0.1")
+
+        # relax for /redoc and /docs only - to be reviewed again
+        is_docs_path = str(request.url.path).lstrip("/").startswith(("redoc", "docs"))
+
+        if (allow_docs or is_local) and is_docs_path:
+            # Allow the Redoc CDN, Google Fonts, CDN scripts/styles, and blob workers for dev only.
+            # NOTE: This intentionally relaxes CSP for local documentation pages so 3rd-party
+            # script/style/image/CDN assets and workers can function. Keep this scoped to
+            # /redoc and /docs and to local/dev environments only.
+            csp = (
+                "default-src 'self' https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com https://fastapi.tiangolo.com https://cdn.redoc.ly;"
+                "script-src 'self' https://cdn.jsdelivr.net 'unsafe-inline';"
+                "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net;"
+                "font-src https://fonts.gstatic.com;"
+                "img-src 'self' data: https://fastapi.tiangolo.com https://cdn.redoc.ly;"
+                "worker-src 'self' blob:;"
+                "object-src 'none';"
+            )
+        else:
+            csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none';"
         response.headers.setdefault("Content-Security-Policy", csp)
 
         # Cache control for API responses
