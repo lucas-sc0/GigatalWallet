@@ -1,0 +1,4 @@
+http://localhost:8000/
+http://localhost:8000/api
+http://localhost:8000/api/echo_vuln?q=%3Cscript%3Ealert%281%29%3C%2Fscript%3E
+http://localhost:8000/api/echo_safe?q=test

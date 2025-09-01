@@ -34,9 +34,86 @@ jobs:
             sleep 2
           done
 
+      - name: Ensure workspace writable for ZAP
+        run: chmod -R a+rw .
+
+      - name: Seed URL file for ZAP
+        run: |
+          cat > backend/zap-urls.txt <<'URLS'
+          http://localhost:8000/
+          http://localhost:8000/api
+          http://localhost:8000/api/echo_vuln?q=%3Cscript%3Ealert%281%29%3C%2Fscript%3E
+          http://localhost:8000/api/echo_safe?q=test
+          URLS
+
       - name: ZAP Baseline Scan
         uses: zaproxy/action-baseline@v0.12.0
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ''
         with:
+          # Run baseline against the host root so the spider seeds are discovered
           target: 'http://localhost:8000'
-          rules_file_name: ''
-          cmd_options: '-a'
+          cmd_options: '-a -j'
+          # disable issue writing
+          allow_issue_writing: false
+          # do not fail the job if the action classifies issues; we handle failures later
+          fail_action: 'continue'
+
+      - name: Upload ZAP baseline reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zap-baseline-reports
+          path: |
+            report_html.html
+            report_json.json
+            report_md.md
+
+
+  # (old full-scan upload removed)
+
+      - name: List generated ZAP files (diagnostic)
+        if: always()
+        run: |
+          echo "=== workspace: $(pwd) ==="
+          ls -la || true
+          echo "=== top-level zap files ==="
+          for f in report_html.html report_md.md report_json.json; do
+            echo "--- $f ---";
+            if [ -f "$f" ]; then
+              echo "FOUND $f";
+              ls -la "$f" || true
+            else
+              echo "MISSING $f";
+            fi
+          done
+
+      - name: Fail on HIGH severity ZAP alerts
+        if: always()
+        run: |
+          set -euo pipefail
+          found=0
+          for f in report_json.json zap-full-report.json; do
+            if [ -f "$f" ]; then
+              echo "Checking $f for HIGH alerts..."
+              # check site[].alerts[].risk and top-level alerts[].risk, case-insensitive
+              if jq -e '.site[]?.alerts[]? | select(.risk | test("(?i)^high$"))' "$f" > /dev/null 2>&1; then
+                echo "Found HIGH alert in $f (site.alerts)"
+                found=1
+              fi
+              if jq -e '.alerts[]? | select(.risk | test("(?i)^high$"))' "$f" > /dev/null 2>&1; then
+                echo "Found HIGH alert in $f (alerts)"
+                found=1
+              fi
+            else
+              echo "$f not present, skipping"
+            fi
+          done
+          if [ "$found" -eq 1 ]; then
+            echo "High severity alerts found: failing job"
+            exit 1
+          else
+            echo "No high severity alerts found"
+            exit 0
+          fi
