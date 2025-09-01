@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..models import Wallet, User
 
-router = APIRouter(prefix="/api/wallets", tags=["wallets"])
+router = APIRouter(prefix="/api/wallet", tags=["wallet"])
 
 @router.post("")
 def create_wallet(owner_user_id: str, type: str = "customer", db: Session = Depends(get_db)):

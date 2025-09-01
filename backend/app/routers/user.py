@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..models import User
 
-router = APIRouter(prefix="/api/users", tags=["users"])
+router = APIRouter(prefix="/api/user", tags=["user"])
 
 @router.get("/{user_id}")
 def get_user(user_id: str, db: Session = Depends(get_db)):
