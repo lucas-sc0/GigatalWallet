@@ -47,6 +47,9 @@ jobs:
           pip install -r backend/requirements.txt
           pip install pytest pytest-cov alembic psycopg
 
+      - name: Set PYTHONPATH
+        run: echo "PYTHONPATH=$GITHUB_WORKSPACE/backend" >> $GITHUB_ENV
+
       - name: Ensure test database exists
         run: |
           python <<EOF
