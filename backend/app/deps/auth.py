@@ -1,0 +1,40 @@
+from fastapi import Depends, HTTPException, status, Header
+from typing import Optional
+from pydantic import BaseModel, EmailStr
+from ..security import verify_jwt
+from ..db import SessionLocal, set_current_user
+from sqlalchemy.orm import Session
+
+class TokenUser(BaseModel):
+    sub: str
+    email: Optional[EmailStr] = None
+    roles: list[str] = []
+
+def _extract_roles(claims: dict) -> list[str]:
+    roles = []
+    # realm_access.roles or resource_access.<client>.roles
+    realm = claims.get("realm_access", {}).get("roles", [])
+    roles.extend(realm)
+    ra = claims.get("resource_access", {})
+    for _, v in ra.items():
+        roles.extend(v.get("roles", []))
+    return sorted(set(roles))
+
+def get_current_user(authorization: Optional[str] = Header(None)) -> TokenUser:
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing or invalid Authorization header")
+    token = authorization.split(" ", 1)[1]
+    try:
+        claims = verify_jwt(token)
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token") from e
+    return TokenUser(sub=claims.get("sub"), email=claims.get("email"), roles=_extract_roles(claims))
+
+def get_db(user: TokenUser = Depends(get_current_user)) -> Session:
+    db = SessionLocal()
+    try:
+        # Set session GUC for RLS
+        set_current_user(db, user.sub)
+        yield db
+    finally:
+        db.close()
