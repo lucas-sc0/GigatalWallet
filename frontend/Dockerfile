@@ -2,7 +2,9 @@
 FROM node:20-alpine AS build
 WORKDIR /app
 COPY package*.json ./
-RUN npm ci
+# IMPORTANT: install with dev deps
+RUN npm ci --production=false
+# (equivalent to: npm ci --omit=dev=false)
 COPY . .
 RUN npm run build
 
