@@ -1,11 +1,15 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+
+from .routers import health, user, wallet
+
 from .routers import health
 from .routers import demos
 from .routers import bank #to be removed after test
 
 # security middleware
 from .middleware.security import SecurityHeadersMiddleware
+
 
 
 app = FastAPI(title="Digital Wallet API")
@@ -25,6 +29,9 @@ app.add_middleware(
 
 # Routers
 app.include_router(health.router)
+app.include_router(user.router)
+app.include_router(wallet.router)
+
 app.include_router(demos.router)
 app.include_router(bank.router) #to be removed after test
 
