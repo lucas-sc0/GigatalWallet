@@ -1,0 +1,31 @@
+import { Routes, Route, Navigate } from 'react-router-dom'
+import { useAuth } from '../services/AuthProvider'
+import MyWallets from './pages/MyWallets'
+import NavBar from './components/NavBar'
+
+function AuthGate() {
+  return (
+    <div className="min-h-screen grid place-items-center">
+      <div className="text-sm text-gray-600">Signing you in…</div>
+    </div>
+  )
+}
+
+export default function App() {
+  const { isAuthenticated, initializing } = useAuth()
+  if (initializing) return <AuthGate />
+  if (!isAuthenticated) return null
+
+  return (
+    <div className="min-h-screen">
+      <NavBar />
+      <div className="max-w-4xl mx-auto p-4">
+        <Routes>
+          <Route path="/" element={<Navigate to="/wallets" replace />} />
+          <Route path="/wallets" element={<MyWallets />} />
+          {/* <Route path="/me" element={<Me />} /> if you added it */}
+        </Routes>
+      </div>
+    </div>
+  )
+}
