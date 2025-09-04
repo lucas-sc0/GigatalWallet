@@ -1,8 +1,9 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-# Routers (keep demos/bank temporarily for testing)
-from .routers import health, user, wallet, demos, bank, anonymize #testing anonymization
+# Routers (keep demos/bank/anonymize temporarily for testing)
+from .routers import health, user, wallet, demos, bank, anonymize
+from .routers import users, wallets, transactions, bootstrap
 
 # security middleware
 from .middleware.security import SecurityHeadersMiddleware
@@ -14,7 +15,11 @@ app = FastAPI(title="Digital Wallet API")
 app.add_middleware(SecurityHeadersMiddleware)
 
 # Allow frontend (React dev server)
-origins = ["http://localhost:5173"]
+origins = [
+    "http://localhost:5173",
+    "http://localhost:8081",
+]
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
@@ -29,7 +34,11 @@ app.include_router(user.router)
 app.include_router(wallet.router)
 app.include_router(demos.router)
 app.include_router(bank.router)  # to be removed after test
-app.include_router(anonymize.router) # Testing Anonymization
+app.include_router(anonymize.router)  # Testing Anonymization
+app.include_router(users.router)
+app.include_router(wallets.router)
+app.include_router(transactions.router)
+app.include_router(bootstrap.router)
 
 @app.get("/")
 def root():
