@@ -1,0 +1,13 @@
+{
+  "Servers": {
+    "1": {
+      "Name": "Digital Wallet Postgres",
+      "Group": "Digital Wallet",
+      "Host": "postgres",
+      "Port": 5432,
+      "MaintenanceDB": "walletdb",
+      "Username": "wallet",
+      "SSLMode": "prefer"
+    }
+  }
+}
