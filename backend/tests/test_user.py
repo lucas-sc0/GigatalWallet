@@ -1,20 +1,21 @@
-# backend/tests/test_user.py
-from fastapi.testclient import TestClient
-from app.main import app
-from app.routers import user
 from app.models import User
 
-def test_get_user(override_get_db, db):
-    app.dependency_overrides[user.get_db] = override_get_db
+def make_user(db_session, **kwargs):
+    u = User(**kwargs)
+    db_session.add(u)
+    db_session.commit()
+    db_session.refresh(u)
+    return u
 
-    u = User(email="test@example.com", name="Test User")
-    db.add(u)
-    db.commit()
-    db.refresh(u)
+def test_get_user_existing(client, db_session):
+    u = make_user(db_session, email="alice@example.com", name="Alice", phone="1234")
+    r = client.get(f"/api/user/{u.id}")
+    assert r.status_code == 200
+    j = r.json()
+    assert j["email"] == "alice@example.com"
+    assert j["name"] == "Alice"
+    assert j["phone"] == "1234"
 
-    client = TestClient(app)
-    res = client.get(f"/api/user/{u.id}")
-    assert res.status_code == 200
-    assert res.json()["email"] == "test@example.com"
-
-    app.dependency_overrides = {}
+def test_get_user_404(client):
+    r = client.get("/api/user/00000000-0000-0000-0000-000000000000")
+    assert r.status_code == 404

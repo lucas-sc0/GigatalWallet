@@ -1,15 +1,11 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from .routers import health, user, wallet
-
-from .routers import health
-from .routers import demos
-from .routers import bank #to be removed after test
+# Routers (keep demos/bank temporarily for testing)
+from .routers import health, user, wallet, demos, bank
 
 # security middleware
 from .middleware.security import SecurityHeadersMiddleware
-
 
 
 app = FastAPI(title="Digital Wallet API")
@@ -31,9 +27,8 @@ app.add_middleware(
 app.include_router(health.router)
 app.include_router(user.router)
 app.include_router(wallet.router)
-
 app.include_router(demos.router)
-app.include_router(bank.router) #to be removed after test
+app.include_router(bank.router)  # to be removed after test
 
 
 @app.get("/")
@@ -67,3 +62,4 @@ def sitemap_xml():
     from fastapi.responses import PlainTextResponse
     # minimal sitemap; scanners only need a 200 to avoid 404
     return PlainTextResponse("<?xml version=\"1.0\" encoding=\"UTF-8\"?><urlset></urlset>", media_type='application/xml')
+

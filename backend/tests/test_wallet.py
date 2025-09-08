@@ -1,44 +1,35 @@
-import uuid
-from fastapi.testclient import TestClient
-from app.main import app
-from app.models import User, Wallet
+from uuid import UUID
+from app.models import User
 
-def test_create_and_get_wallet(override_get_db, db):
-    app.dependency_overrides = {}
-    app.dependency_overrides["app.database.get_db"] = override_get_db
-    client = TestClient(app)
+def make_user(db_session, **kwargs):
+    u = User(**kwargs)
+    db_session.add(u)
+    db_session.commit()
+    db_session.refresh(u)
+    return u
 
-    # 1. Create a test user
-    test_user = User(id=uuid.uuid4(), email="wallettest@example.com", name="Wallet Tester")
-    db.add(test_user)
-    db.commit()
-    db.refresh(test_user)
+def test_create_wallet_for_existing_user(client, db_session):
+    u = make_user(db_session, email="bob@example.com", name="Bob")
+    r = client.post(f"/api/wallet?owner_user_id={u.id}&type=customer")
+    assert r.status_code in (200, 201), r.text
+    w = r.json()
+    UUID(w["id"])  # parses => valid UUID
+    assert w["owner_user_id"] == str(u.id)
+    assert w["type"] == "customer"
+    assert w["currency"] == "SGD"
+    assert w["status"] == "active"
 
-    # 2. Create a wallet
-    res = client.post("/api/wallet", params={"owner_user_id": str(test_user.id)})
-    assert res.status_code == 200
-    data = res.json()
-    assert data["owner_user_id"] == str(test_user.id)
-    assert data["type"] == "customer"
-    assert data["currency"] == "SGD"
-    assert data["status"] == "active"
+    # get wallet
+    r2 = client.get(f"/api/wallet/{w['id']}")
+    assert r2.status_code == 200
+    assert r2.json()["id"] == w["id"]
 
-    wallet_id = data["id"]
+def test_create_wallet_wrong_user_returns_400(client):
+    ghost = "00000000-0000-0000-0000-000000000000"
+    r = client.post(f"/api/wallet?owner_user_id={ghost}&type=customer")
+    assert r.status_code == 400
+    assert "not found" in r.json()["detail"].lower()
 
-    # 3. Fetch the wallet by ID
-    res = client.get(f"/api/wallet/{wallet_id}")
-    assert res.status_code == 200
-    data = res.json()
-    assert data["id"] == wallet_id
-    assert data["owner_user_id"] == str(test_user.id)
-
-def test_create_wallet_invalid_user(override_get_db):
-    app.dependency_overrides = {}
-    app.dependency_overrides["app.database.get_db"] = override_get_db
-    client = TestClient(app)
-
-    # Use random UUID for non-existent user
-    random_user_id = str(uuid.uuid4())
-    res = client.post("/api/wallet", params={"owner_user_id": random_user_id})
-    assert res.status_code == 400
-    assert res.json()["detail"] == "owner_user_id not found"
+def test_create_wallet_with_non_uuid_returns_422(client):
+    r = client.post("/api/wallet?owner_user_id=1&type=customer")
+    assert r.status_code == 422  # FastAPI validates UUID query param

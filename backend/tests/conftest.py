@@ -1,76 +1,69 @@
-# backend/tests/conftest.py
-import os, pytest, psycopg
-from pathlib import Path
-from sqlalchemy import create_engine
-from sqlalchemy import text
+import os, uuid, pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
-from alembic.config import Config
-from alembic import command
-from dotenv import load_dotenv
-from urllib.parse import urlparse
-from app.models import Base
+from app.main import app
+from app.database import get_db
 
-# Load test environment
-BASE_DIR = Path(__file__).resolve().parents[1]
-load_dotenv(BASE_DIR / ".env.test")
-TEST_DATABASE_URL = os.environ["DATABASE_URL"]
-
-def create_test_db():
-    # Parse SQLAlchemy-style URL
-    parsed = urlparse(TEST_DATABASE_URL)
-    user = parsed.username
-    password = parsed.password
-    host = parsed.hostname
-    port = parsed.port or 5432
-    test_db = parsed.path.lstrip("/")
-
-    admin_url = f"postgresql://{user}:{password}@{host}:{port}/postgres"
-
-    with psycopg.connect(admin_url, autocommit=True) as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT 1 FROM pg_database WHERE datname = %s", (test_db,))
-            exists = cur.fetchone()
-            if not exists:
-                cur.execute(f'CREATE DATABASE "{test_db}" OWNER "{user}";')
-                print(f"[✅] Created test database: {test_db}")
-            else:
-                print(f"[ℹ️] Test database already exists: {test_db}")
-
-# SQLAlchemy setup for test
-engine = create_engine(TEST_DATABASE_URL, future=True)
+# Use your normal dev DB URL. We isolate by SCHEMA, not by DB.
+DB_URL = os.getenv("DATABASE_URL", "postgresql+psycopg://admin:123@localhost:5432/gigatal_db")
+engine = create_engine(DB_URL, future=True, pool_pre_ping=True)
 TestingSessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, future=True)
 
+# Random throwaway schema for this pytest session
+SCHEMA = f'test_{uuid.uuid4().hex}'
+
+def _run_migrations_for_schema():
+    """Run Alembic migrations targeting only our temp schema via search_path."""
+    from alembic.config import Config
+    from alembic import command
+    import os
+    ini_path = os.path.join(os.path.dirname(__file__), "..", "alembic.ini")
+    cfg = Config(ini_path)
+    cfg.set_main_option("sqlalchemy.url", DB_URL + f"?options=-csearch_path={SCHEMA},public")
+    command.upgrade(cfg, "head")
+
 @pytest.fixture(scope="session", autouse=True)
-def setup_test_db():
-    # Create test DB and run migrations
-    create_test_db()
+def bootstrap_schema():
+    # 1) create schema & set search_path
+    with engine.begin() as conn:
+        conn.execute(text("CREATE EXTENSION IF NOT EXISTS citext;"))
+        conn.execute(text(f'CREATE SCHEMA IF NOT EXISTS "{SCHEMA}";'))
+        conn.execute(text(f'SET search_path TO "{SCHEMA}", public'))
+    # 2) apply migrations into the temp schema
+    _run_migrations_for_schema()
+    yield
+    # 3) drop schema and everything inside
+    with engine.begin() as conn:
+        conn.execute(text(f'DROP SCHEMA IF EXISTS "{SCHEMA}" CASCADE;'))
 
-    alembic_cfg = Config(str(BASE_DIR / "alembic.ini"))
-    alembic_cfg.set_main_option("script_location", str(BASE_DIR / "migrations"))
-    alembic_cfg.set_main_option("sqlalchemy.url", TEST_DATABASE_URL)
-    command.upgrade(alembic_cfg, "head")
-
-    yield  # Run the tests
-
-    # 🔻 Wipe the DB after all tests
-    with engine.connect() as conn:
-        trans = conn.begin()
-        for table in reversed(Base.metadata.sorted_tables):
-            conn.execute(text(f'TRUNCATE TABLE "{table.name}" RESTART IDENTITY CASCADE;'))
-        trans.commit()
-
-
-@pytest.fixture()
-def db():
+def override_get_db():
     db = TestingSessionLocal()
+    db.execute(text(f'SET search_path TO "{SCHEMA}", public'))
     try:
         yield db
     finally:
-        db.rollback()
         db.close()
 
-@pytest.fixture()
-def override_get_db(db):
-    def _get_db():
+# Make the app use our test session/db
+app.dependency_overrides[get_db] = override_get_db
+
+@pytest.fixture
+def client():
+    return TestClient(app)
+
+@pytest.fixture(autouse=True)
+def clean_tables():
+    with engine.begin() as conn:
+        conn.execute(text(f'SET search_path TO "{SCHEMA}", public'))
+        conn.execute(text(f'TRUNCATE TABLE "{SCHEMA}".wallet, "{SCHEMA}".app_user RESTART IDENTITY CASCADE;'))
+    yield
+
+@pytest.fixture
+def db_session():
+    db = TestingSessionLocal()
+    db.execute(text(f'SET search_path TO "{SCHEMA}", public'))
+    try:
         yield db
-    return _get_db
+    finally:
+        db.close()

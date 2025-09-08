@@ -1,15 +1,25 @@
 # --- API & framework
-fastapi
-uvicorn
+fastapi==0.116.1
+uvicorn==0.20.0
+click==8.2.1
 
 # --- DB
-SQLAlchemy      # Creates SQL statements
-psycopg-binary  # Sends SQL statements to DB
+SQLAlchemy==2.0.43
+psycopg[binary]==3.2.9
 
 # --- Validation & config
-pydantic
-python-dotenv
+pydantic==2.11.7
+pydantic-core==2.33.2
+python-dotenv==1.0.1
 
-# --- Auth / Security 
-authlib         # Verify OIDC/JWT tokens from Keycloak
-argon2-cffi==23.1.0         # Argon2id password hashing
+# --- Migrations / Dev
+alembic==1.11.1
+
+# --- Auth / Security
+authlib==1.6.3
+argon2-cffi==23.1.0  # Argon2id password hashing
+
+# --- Testing (dev-only, but useful for CI)
+pytest==7.4.2
+pytest-cov==4.1.0
+httpx==0.28.1
