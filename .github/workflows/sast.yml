@@ -10,13 +10,14 @@ on:
 permissions:
   contents: read
   pull-requests: write    # reviewdog needs this to comment on PRs
-  actions: read           # CodeQL needs this to read run metadata (even when not uploading)
+  actions: read           # CodeQL reads run metadata
 
 jobs:
   sast:
     runs-on: ubuntu-latest
     env:
       REVIEWDOG_GITHUB_API_TOKEN: ${{ github.token }}
+      REPORTER: ${{ github.event_name == 'pull_request' && 'github-pr-review' || 'github-check' }}
 
     steps:
       - name: Checkout
@@ -40,6 +41,7 @@ jobs:
             --exclude node_modules --exclude venv --exclude __pycache__ --exclude dist --exclude build \
             --json --output semgrep.json \
             --timeout 600 || true
+          [ -f semgrep.json ] || echo '{}' > semgrep.json
 
       - name: Run Semgrep (SARIF)
         run: |
@@ -54,7 +56,7 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'   # adjust if your project uses a different version
+          python-version: '3.11'
 
       - name: Install Bandit
         run: pip install bandit
@@ -63,18 +65,19 @@ jobs:
         id: pypath
         run: |
           if [ -d "backend" ]; then
-            echo "dir=backend" >> $GITHUB_OUTPUT
+            echo "dir=backend" >> "$GITHUB_OUTPUT"
           else
-            echo "dir=." >> $GITHUB_OUTPUT
+            echo "dir=." >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Run Bandit (→ SARIF)
+      - name: Run Bandit (→ JSON)
         run: |
           TARGET_DIR="${{ steps.pypath.outputs.dir }}"
           echo "Scanning: $TARGET_DIR"
-          bandit -r "$TARGET_DIR" -x "$TARGET_DIR/venv","$TARGET_DIR/tests","$TARGET_DIR/__pycache__" \
-            -ll -f sarif -o bandit.sarif || true
-          [ -f bandit.sarif ] || echo '{"version":"2.1.0","runs":[]}' > bandit.sarif
+          bandit -r "$TARGET_DIR" \
+            -x "$TARGET_DIR/venv,$TARGET_DIR/tests,$TARGET_DIR/__pycache__" \
+            -ll -f json -o bandit.json || true
+          [ -f bandit.json ] || echo '{}' > bandit.json
 
       # ------------ reviewdog (CLI) ------------
       - name: Install reviewdog
@@ -83,18 +86,18 @@ jobs:
           reviewdog_version: latest
 
       - name: Report Semgrep findings (reviewdog)
-        if: ${{ hashFiles('semgrep.sarif') != '' }}
+        if: ${{ always() }}
         run: |
           reviewdog -f=sarif -name="semgrep" \
-            -reporter=github-pr-review -filter-mode=diff_context \
+            -reporter="${REPORTER}" -filter-mode=diff_context \
             -level=warning -fail-on-error=true < semgrep.sarif
 
       - name: Report Bandit findings (reviewdog)
-        if: ${{ hashFiles('bandit.sarif') != '' }}
+        if: ${{ always() }}
         run: |
-          reviewdog -f=sarif -name="bandit" \
-            -reporter=github-pr-review -filter-mode=diff_context \
-            -level=warning -fail-on-error=true < bandit.sarif
+          cat bandit.json | reviewdog -f=bandit -name="bandit" \
+            -reporter="${REPORTER}" -filter-mode=diff_context \
+            -level=warning -fail-on-error=true
 
       # Save outputs for download/debugging
       - name: Save artifacts (JSON/SARIF)
@@ -104,7 +107,7 @@ jobs:
           path: |
             semgrep.json
             semgrep.sarif
-            bandit.sarif
+            bandit.json
 
   # -------- CodeQL (no upload; comment via reviewdog) --------
   codeql:
@@ -115,6 +118,7 @@ jobs:
       actions: read
     env:
       REVIEWDOG_GITHUB_API_TOKEN: ${{ github.token }}
+      REPORTER: ${{ github.event_name == 'pull_request' && 'github-pr-review' || 'github-check' }}
 
     steps:
       - uses: actions/checkout@v4
@@ -141,7 +145,7 @@ jobs:
           if [ -n "$FOUND" ]; then
             echo "Using SARIF: $FOUND"
             reviewdog -f=sarif -name="codeql" \
-              -reporter=github-pr-review -filter-mode=diff_context \
+              -reporter="${REPORTER}" -filter-mode=diff_context \
               -level=warning -fail-on-error=false < "$FOUND"
           else
             echo "No CodeQL SARIF found; skipping."
