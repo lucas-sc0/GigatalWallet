@@ -1,28 +1,82 @@
 # SAST: Semgrep + Bandit (sast.yml)
-name: SAST - Semgrep + Bandit
-on: [push, pull_request]
+name: SAST - SonarQube Static Analysis
+
+on:
+  push:
+    branches: [main, feature/*]
+  pull_request:
+    branches: [main, feature/*]
 
 jobs:
-  semgrep-bandit:
+  sonarqube:
+    name: SonarQube Scan
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
+
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout code
+        uses: actions/checkout@v4
 
-      # --- Semgrep (quick, CI ruleset)
-      - name: Install Semgrep
-        run: pipx install semgrep
-      - name: Run Semgrep
-        run: semgrep --error --config p/ci
-
-      # --- Bandit (Python security)
-      - name: Setup Python
-        uses: actions/setup-python@v5
+      - name: Set up JDK 17 (required for SonarQube scanner)
+        uses: actions/setup-java@v3
         with:
-          python-version: '3.11'
-      - name: Install Bandit
-        run: pip install bandit
-      - name: Run Bandit (scan backend)
-        working-directory: backend
-        run: bandit -r . -x venv,tests -ll
+          java-version: '17'
+          distribution: 'adopt'
+
+      - name: Install SonarQube Scanner
+        run: |
+          wget https://binaries.sonarsource.com/Distribution/sonar-scanner-cli/sonar-scanner-cli-5.0.1.3006-linux.zip
+          unzip sonar-scanner-cli-5.0.1.3006-linux.zip
+          echo "${GITHUB_WORKSPACE}/sonar-scanner-5.0.1.3006-linux/bin" >> $GITHUB_PATH
+
+      - name: Run SonarQube Scan
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          sonar-scanner \
+            -Dsonar.projectKey=tayjerom_GigatalWallet_AZkqwAt3iqCle9BZITFV \
+            -Dsonar.organization=your-org \
+            -Dsonar.host.url=${{ secrets.SONAR_HOST_URL }} \
+            -Dsonar.login=$SONAR_TOKEN \
+            -Dsonar.sources=. \Ho
+            -Dsonar.inclusions=**/*.py,**/*.js,**/*.ts,**/*.json,**/*.yaml,**/*.yml \
+            -Dsonar.exclusions=**/node_modules/**,**/venv/**,**/__pycache__/** \
+            -Dsonar.python.version=3.13 \
+            -Dsonar.verbose=true
+
+      # Optionally, fail the build if there are new vulnerabilities
+      - name: Quality Gate Check
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          # Wait for analysis to complete and check quality gate status
+          curl -s -u $SONAR_TOKEN: https://your-sonarqube-server.com/api/qualitygates/project_status?projectKey=GigatalWallet | grep '"status":"OK"' || exit 1
+
+
+
+# name: SAST - Semgrep + Bandit
+# on: [push, pull_request]
+
+# jobs:
+#   semgrep-bandit:
+#     runs-on: ubuntu-latest
+#     permissions:
+#       contents: read
+#     steps:
+#       - uses: actions/checkout@v4
+
+#       # --- Semgrep (quick, CI ruleset)
+#       - name: Install Semgrep
+#         run: pipx install semgrep
+#       - name: Run Semgrep
+#         run: semgrep --error --config p/ci
+
+#       # --- Bandit (Python security)
+#       - name: Setup Python
+#         uses: actions/setup-python@v5
+#         with:
+#           python-version: '3.11'
+#       - name: Install Bandit
+#         run: pip install bandit
+#       - name: Run Bandit (scan backend)
+#         working-directory: backend
+#         run: bandit -r . -x venv,tests -ll

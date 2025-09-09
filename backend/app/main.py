@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 # Routers (keep demos/bank temporarily for testing)
-from .routers import health, user, wallet, demos, bank
+from .routers import health, user, wallet, demos, bank, anonymize #testing anonymization
 
 # security middleware
 from .middleware.security import SecurityHeadersMiddleware
@@ -29,7 +29,7 @@ app.include_router(user.router)
 app.include_router(wallet.router)
 app.include_router(demos.router)
 app.include_router(bank.router)  # to be removed after test
-
+app.include_router(anonymize.router) # Testing Anonymization
 
 @app.get("/")
 def root():

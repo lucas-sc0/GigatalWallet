@@ -1,0 +1,8 @@
+id,email,phone,name,status,created_at
+b255de2e-baa1-42d2-a35b-85ef7350cafd,al***@***.com,,Alice,active,2025-09-08 22:12:45.286579+08:00
+c255de2e-baa1-42d2-a35b-85ef7350caf1,bo***@***.com,********,Bob,active,2025-09-08 23:43:55.621374+08:00
+e255de2e-baa1-42d2-a35b-85ef7350caf3,da***@***.com,********,Dave,active,2025-09-08 23:43:55.621374+08:00
+f255de2e-baa1-42d2-a35b-85ef7350caf4,ev***@***.com,********,Eve,active,2025-09-08 23:43:55.621374+08:00
+701e2e2e-baa1-42d2-a35b-85ef7350caf6,gr***@***.com,********,Grace,active,2025-09-08 23:43:55.621374+08:00
+801e2e2e-baa1-42d2-a35b-85ef7350caf7,he***@***.com,********,Heidi,active,2025-09-08 23:43:55.621374+08:00
+a01e2e2e-baa1-42d2-a35b-85ef7350caf9,ju***@***.com,********,Judy,active,2025-09-08 23:43:55.621374+08:00
