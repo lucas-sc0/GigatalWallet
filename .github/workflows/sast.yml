@@ -1,81 +1,119 @@
-# SAST: Semgrep + Bandit (sast.yml)
-name: SAST - SonarQube Static Analysis
+name: SAST (Semgrep + Bandit + CodeQL → GitHub Code Scanning)
 
 on:
   push:
-    branches: [main, feature/*]
+    branches: [main, feature/**]
   pull_request:
-    branches: [main, feature/*]
+    branches: [main, feature/**]
+
+permissions:
+  contents: read
+  security-events: write   # required for upload-sarif and CodeQL
+  actions: read
 
 jobs:
-  sonarqube:
-    name: SonarQube Scan
+  sast:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout code
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17 (required for SonarQube scanner)
-        uses: actions/setup-java@v3
+      # ------------ Semgrep (SARIF via CLI) ------------
+      - name: Cache Semgrep data
+        uses: actions/cache@v4
         with:
-          java-version: '17'
-          distribution: 'adopt'
+          path: ~/.semgrep
+          key: semgrep-${{ runner.os }}-${{ hashFiles('**/*.lock', '**/package-lock.json', '**/poetry.lock', '**/requirements*.txt') }}
+          restore-keys: semgrep-${{ runner.os }}-
 
-      - name: Install SonarQube Scanner
+      - name: Install Semgrep
+        run: pipx install semgrep
+
+      # Frontend (JS/TS)
+      - name: Run Semgrep (frontend → SARIF)
         run: |
-          wget https://binaries.sonarsource.com/Distribution/sonar-scanner-cli/sonar-scanner-cli-5.0.1.3006-linux.zip
-          unzip sonar-scanner-cli-5.0.1.3006-linux.zip
-          echo "${GITHUB_WORKSPACE}/sonar-scanner-5.0.1.3006-linux/bin" >> $GITHUB_PATH
+          semgrep \
+            --config p/ci --config p/javascript --config p/typescript \
+            --exclude node_modules --exclude dist --exclude build \
+            --sarif --output semgrep-frontend.sarif \
+            --timeout 600 frontend || true
 
-      - name: Run SonarQube Scan
+      # Backend (Python)
+      - name: Run Semgrep (backend → SARIF)
+        run: |
+          semgrep \
+            --config p/ci --config p/python \
+            --exclude venv --exclude __pycache__ \
+            --sarif --output semgrep-backend.sarif \
+            --timeout 600 backend || true
+
+      # ------------ Bandit (Python → SARIF) ------------
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'   # set to your project version if needed
+
+      - name: Install Bandit
+        run: pip install bandit
+
+      - name: Run Bandit (backend → SARIF)
+        run: |
+          bandit -r backend -x backend/venv,backend/tests -ll -f sarif -o bandit.sarif || true
+
+      # ------------ Upload SARIF to Code Scanning ------------
+      - name: Upload Semgrep SARIF (frontend)
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: semgrep-frontend.sarif
+
+      - name: Upload Semgrep SARIF (backend)
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: semgrep-backend.sarif
+
+      - name: Upload Bandit SARIF
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: bandit.sarif
+
+      # Keep SARIF for debugging / offline review
+      - name: Save SARIF artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: sast-sarif
+          path: |
+            semgrep-frontend.sarif
+            semgrep-backend.sarif
+            bandit.sarif
+
+      # ------------ Optional policy: fail PRs on NEW High/Critical ------------
+      - name: Fail if new HIGH/CRITICAL alerts (PRs only)
+        if: ${{ github.event_name == 'pull_request' }}
+        run: |
+          REF="refs/pull/${{ github.event.pull_request.number }}/merge"
+          gh api repos/${{ github.repository }}/code-scanning/alerts \
+            --paginate -f ref="$REF" \
+            -q '[.[] | select(.state=="open" and (.rule.security_severity=="high" or .rule.security_severity=="critical"))] | length' > count.txt
+          echo "open_high_crit=$(cat count.txt)"
+          if [ "$(cat count.txt)" -gt 0 ]; then
+            echo "Found new HIGH/CRITICAL Code Scanning alerts."; exit 1
+          fi
         env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-        run: |
-          sonar-scanner \
-            -Dsonar.projectKey=tayjerom_GigatalWallet_AZkqwAt3iqCle9BZITFV \
-            -Dsonar.host.url=${{ secrets.SONAR_HOST_URL }} \
-            -Dsonar.login=$SONAR_TOKEN \
-            -Dsonar.sources=. \
-            -Dsonar.inclusions=**/*.py,**/*.js,**/*.ts,**/*.json,**/*.yaml,**/*.yml \
-            -Dsonar.exclusions=**/node_modules/**,**/venv/**,**/__pycache__/** \
-            -Dsonar.python.version=3.13 \
-            -Dsonar.verbose=true
+          GH_TOKEN: ${{ github.token }}
 
-      # Optionally, fail the build if there are new vulnerabilities
-      - name: Quality Gate Check
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-        run: |
-          # Wait for analysis to complete and check quality gate status
-          curl -s -u $SONAR_TOKEN: https://your-sonarqube-server.com/api/qualitygates/project_status?projectKey=GigatalWallet | grep '"status":"OK"' || exit 1
-
-
-
-# name: SAST - Semgrep + Bandit
-# on: [push, pull_request]
-
-# jobs:
-#   semgrep-bandit:
-#     runs-on: ubuntu-latest
-#     permissions:
-#       contents: read
-#     steps:
-#       - uses: actions/checkout@v4
-
-#       # --- Semgrep (quick, CI ruleset)
-#       - name: Install Semgrep
-#         run: pipx install semgrep
-#       - name: Run Semgrep
-#         run: semgrep --error --config p/ci
-
-#       # --- Bandit (Python security)
-#       - name: Setup Python
-#         uses: actions/setup-python@v5
-#         with:
-#           python-version: '3.11'
-#       - name: Install Bandit
-#         run: pip install bandit
-#       - name: Run Bandit (scan backend)
-#         working-directory: backend
-#         run: bandit -r . -x venv,tests -ll
+  # -------- CodeQL (complements Semgrep/Bandit) --------
+  codeql:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: python,javascript
+          build-mode: none  # fine for Python/JS
+      - uses: github/codeql-action/analyze@v3
