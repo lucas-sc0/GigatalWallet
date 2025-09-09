@@ -37,7 +37,7 @@ jobs:
             -Dsonar.organization=your-org \
             -Dsonar.host.url=${{ secrets.SONAR_HOST_URL }} \
             -Dsonar.login=$SONAR_TOKEN \
-            -Dsonar.sources=. \Ho
+            -Dsonar.sources=. \
             -Dsonar.inclusions=**/*.py,**/*.js,**/*.ts,**/*.json,**/*.yaml,**/*.yml \
             -Dsonar.exclusions=**/node_modules/**,**/venv/**,**/__pycache__/** \
             -Dsonar.python.version=3.13 \
