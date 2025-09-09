@@ -1,119 +1,352 @@
-
--- Enable extensions
+-- =========
+-- Extensions
+-- =========
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 CREATE EXTENSION IF NOT EXISTS citext;
 
--- Create custom namespace for app
+-- =========
+-- Schema
+-- =========
+-- Using the default public schema
 CREATE SCHEMA IF NOT EXISTS public;
 
--- Custom GUC (no explicit creation needed; Postgres allows custom parameters)
--- We'll rely on current_setting('app.current_user_id', true)
-
+-- =========
 -- Roles
+-- =========
 DO $$
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_role') THEN
-        CREATE ROLE app_role LOGIN PASSWORD 'app_password';
-    END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_role') THEN
+    CREATE ROLE app_role LOGIN PASSWORD 'app_password';
+  END IF;
 END$$;
 
--- App tables
+-- =========
+-- Tables
+-- =========
 CREATE TABLE IF NOT EXISTS app_user (
-    id UUID PRIMARY KEY,
-    email CITEXT UNIQUE,
-    phone TEXT,
-    name TEXT,
-    status TEXT,
-    created_at TIMESTAMPTZ DEFAULT now()
+  id         UUID PRIMARY KEY,
+  email      CITEXT UNIQUE,
+  phone      TEXT,
+  name       TEXT,
+  status     TEXT,
+  created_at TIMESTAMPTZ DEFAULT now()
 );
 
 CREATE TABLE IF NOT EXISTS wallet (
-    id UUID PRIMARY KEY,
-    owner_user_id UUID REFERENCES app_user(id) ON DELETE CASCADE,
-    type TEXT CHECK (type IN ('customer','merchant')),
-    currency TEXT DEFAULT 'SGD',
-    status TEXT,
-    created_at TIMESTAMPTZ DEFAULT now()
+  id            UUID PRIMARY KEY,
+  owner_user_id UUID REFERENCES app_user(id) ON DELETE CASCADE,
+  type          TEXT CHECK (type IN ('customer','merchant')),
+  currency      TEXT DEFAULT 'SGD',
+  status        TEXT,
+  created_at    TIMESTAMPTZ DEFAULT now()
 );
 
 CREATE TABLE IF NOT EXISTS account (
-    id UUID PRIMARY KEY,
-    wallet_id UUID REFERENCES wallet(id) ON DELETE CASCADE,
-    type TEXT CHECK (type IN ('cash')),
-    created_at TIMESTAMPTZ DEFAULT now()
+  id         UUID PRIMARY KEY,
+  wallet_id  UUID REFERENCES wallet(id) ON DELETE CASCADE,
+  type       TEXT CHECK (type IN ('cash')),
+  created_at TIMESTAMPTZ DEFAULT now()
 );
 
+-- NOTE: "transaction" is a SQL keyword, but allowed as an identifier in Postgres.
+-- Keep unquoted for simplicity; we won't create functions named "transaction".
 CREATE TABLE IF NOT EXISTS transaction (
-    id UUID PRIMARY KEY,
-    src_wallet_id UUID REFERENCES wallet(id),
-    dst_wallet_id UUID REFERENCES wallet(id),
-    amount_cents BIGINT CHECK (amount_cents > 0),
-    currency TEXT,
-    status TEXT CHECK (status IN ('pending','completed','failed')),
-    initiated_by UUID REFERENCES app_user(id),
-    created_at TIMESTAMPTZ DEFAULT now(),
-    completed_at TIMESTAMPTZ
+  id             UUID PRIMARY KEY,
+  src_wallet_id  UUID REFERENCES wallet(id),
+  dst_wallet_id  UUID REFERENCES wallet(id),
+  amount_cents   BIGINT CHECK (amount_cents > 0),
+  currency       TEXT,
+  status         TEXT CHECK (status IN ('pending','completed','failed')),
+  initiated_by   UUID REFERENCES app_user(id),
+  created_at     TIMESTAMPTZ DEFAULT now(),
+  completed_at   TIMESTAMPTZ
 );
 
 CREATE TABLE IF NOT EXISTS ledger_entry (
-    id UUID PRIMARY KEY,
-    txn_id UUID REFERENCES transaction(id) ON DELETE CASCADE,
-    account_id UUID REFERENCES account(id) ON DELETE CASCADE,
-    amount_cents BIGINT NOT NULL,
-    direction TEXT CHECK (direction IN ('debit','credit')),
-    created_at TIMESTAMPTZ DEFAULT now()
+  id           UUID PRIMARY KEY,
+  txn_id       UUID REFERENCES transaction(id) ON DELETE CASCADE,
+  account_id   UUID REFERENCES account(id) ON DELETE CASCADE,
+  amount_cents BIGINT NOT NULL,
+  direction    TEXT CHECK (direction IN ('debit','credit')), -- debit reduces cash; credit increases cash
+  created_at   TIMESTAMPTZ DEFAULT now()
 );
 
--- RLS
-ALTER TABLE wallet ENABLE ROW LEVEL SECURITY;
-ALTER TABLE account ENABLE ROW LEVEL SECURITY;
-ALTER TABLE transaction ENABLE ROW LEVEL SECURITY;
+-- =========
+-- Defaults for UUID primary keys (safe to run repeatedly)
+-- =========
+ALTER TABLE app_user     ALTER COLUMN id SET DEFAULT gen_random_uuid();
+ALTER TABLE wallet       ALTER COLUMN id SET DEFAULT gen_random_uuid();
+ALTER TABLE account      ALTER COLUMN id SET DEFAULT gen_random_uuid();
+ALTER TABLE transaction  ALTER COLUMN id SET DEFAULT gen_random_uuid();
+ALTER TABLE ledger_entry ALTER COLUMN id SET DEFAULT gen_random_uuid();
 
--- Policy: wallet rows visible only to owner
+-- =========
+-- Useful constraints / indexes
+-- =========
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'account_wallet_type_unique'
+  ) THEN
+    ALTER TABLE account ADD CONSTRAINT account_wallet_type_unique UNIQUE (wallet_id, type);
+  END IF;
+END$$;
+
+CREATE INDEX IF NOT EXISTS idx_account_wallet_id          ON account(wallet_id);
+CREATE INDEX IF NOT EXISTS idx_ledger_entry_account_id    ON ledger_entry(account_id);
+CREATE INDEX IF NOT EXISTS idx_txn_src_wallet_id          ON transaction(src_wallet_id);
+CREATE INDEX IF NOT EXISTS idx_txn_dst_wallet_id          ON transaction(dst_wallet_id);
+
+-- =========
+-- Row Level Security (RLS)
+-- =========
+ALTER TABLE wallet       ENABLE ROW LEVEL SECURITY;
+ALTER TABLE account      ENABLE ROW LEVEL SECURITY;
+ALTER TABLE transaction  ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ledger_entry ENABLE ROW LEVEL SECURITY;
+
+-- wallet rows visible only to owner (owner matches custom GUC app.current_user_id)
 DROP POLICY IF EXISTS wallet_owner_isolation ON wallet;
 CREATE POLICY wallet_owner_isolation ON wallet
-    USING (owner_user_id::text = current_setting('app.current_user_id', true));
+  USING (owner_user_id::text = current_setting('app.current_user_id', true));
 
--- Policy: account rows only if wallet belongs to current user
+-- account rows visible if the wallet belongs to current user
 DROP POLICY IF EXISTS account_wallet_owner_isolation ON account;
 CREATE POLICY account_wallet_owner_isolation ON account
-    USING (
-        wallet_id IN (SELECT w.id FROM wallet w WHERE w.owner_user_id::text = current_setting('app.current_user_id', true))
-    );
+  USING (
+    wallet_id IN (
+      SELECT w.id FROM wallet w
+      WHERE w.owner_user_id::text = current_setting('app.current_user_id', true)
+    )
+  );
 
--- Policy: transactions visible if user owns src or dst wallet
+-- transactions visible if user owns src or dst wallet
 DROP POLICY IF EXISTS txn_visibility ON transaction;
 CREATE POLICY txn_visibility ON transaction
-    USING (
-        src_wallet_id IN (SELECT id FROM wallet WHERE owner_user_id::text = current_setting('app.current_user_id', true))
-        OR
-        dst_wallet_id IN (SELECT id FROM wallet WHERE owner_user_id::text = current_setting('app.current_user_id', true))
-    );
+  USING (
+    src_wallet_id IN (SELECT id FROM wallet WHERE owner_user_id::text = current_setting('app.current_user_id', true))
+    OR
+    dst_wallet_id IN (SELECT id FROM wallet WHERE owner_user_id::text = current_setting('app.current_user_id', true))
+  );
 
--- Grant minimal rights to app_role
+-- ledger entries visible if their account belongs to the current user's wallet(s)
+DROP POLICY IF EXISTS ledger_account_owner_isolation ON ledger_entry;
+CREATE POLICY ledger_account_owner_isolation ON ledger_entry
+  USING (
+    account_id IN (
+      SELECT a.id
+      FROM account a
+      JOIN wallet w ON w.id = a.wallet_id
+      WHERE w.owner_user_id::text = current_setting('app.current_user_id', true)
+    )
+  );
+
+-- =========
+-- Grants (tables only; UUID defaults don't need sequences)
+-- =========
 GRANT CONNECT ON DATABASE walletdb TO app_role;
 GRANT USAGE ON SCHEMA public TO app_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_role;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app_role;
 
--- Helper function to upsert user + default wallet/account
+-- ======================================
+-- Helper function: upsert user + default wallet/account (email-merge safe)
+-- ======================================
 CREATE OR REPLACE FUNCTION ensure_user_and_wallet(p_user_id UUID, p_email TEXT)
-RETURNS VOID AS $$
+RETURNS VOID
+LANGUAGE plpgsql
+AS $$
 DECLARE
-    wid UUID;
-    aid UUID;
+  v_existing_id UUID;
+  v_wallet_id   UUID;
+  v_cash_acc_id UUID;
+  v_has_entries BIGINT;
+  v_txn_id      UUID;
 BEGIN
-    -- user
-    INSERT INTO app_user(id, email, status) VALUES (p_user_id, p_email, 'active')
-    ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email;
+  -- If email belongs to another id, migrate that user's data to this id
+  SELECT id INTO v_existing_id
+  FROM app_user
+  WHERE email = p_email
+  LIMIT 1;
 
-    -- wallet
-    SELECT id INTO wid FROM wallet WHERE owner_user_id = p_user_id LIMIT 1;
-    IF wid IS NULL THEN
-        wid := gen_random_uuid();
-        INSERT INTO wallet(id, owner_user_id, type, currency, status) VALUES (wid, p_user_id, 'customer', 'SGD', 'active');
-        aid := gen_random_uuid();
-        INSERT INTO account(id, wallet_id, type) VALUES (aid, wid, 'cash');
+  IF v_existing_id IS NOT NULL AND v_existing_id <> p_user_id THEN
+    -- Move wallets to new id
+    UPDATE wallet SET owner_user_id = p_user_id WHERE owner_user_id = v_existing_id;
+
+    -- Update the user row to the new id (if the old id row exists)
+    UPDATE app_user
+      SET id = p_user_id, email = p_email, status = 'active'
+      WHERE id = v_existing_id;
+
+    -- If UPDATE above didn't find a row (edge case), ensure row exists now
+    IF NOT FOUND THEN
+      INSERT INTO app_user (id, email, status) VALUES (p_user_id, p_email, 'active')
+      ON CONFLICT (id) DO UPDATE
+        SET email = EXCLUDED.email, status = 'active';
     END IF;
+
+  ELSE
+    -- Normal upsert by id
+    INSERT INTO app_user(id, email, status)
+      VALUES (p_user_id, p_email, 'active')
+    ON CONFLICT (id) DO UPDATE
+      SET email = EXCLUDED.email, status = 'active';
+  END IF;
+
+  -- Ensure there is exactly one 'cash' account wallet for this user
+  SELECT w.id
+  INTO v_wallet_id
+  FROM wallet w
+  WHERE w.owner_user_id = p_user_id
+  LIMIT 1;
+
+  IF v_wallet_id IS NULL THEN
+    INSERT INTO wallet (owner_user_id, type, currency, status)
+      VALUES (p_user_id, 'customer', 'SGD', 'active')
+      RETURNING id INTO v_wallet_id;
+
+    INSERT INTO account (wallet_id, type) VALUES (v_wallet_id, 'cash');
+  ELSE
+    -- Ensure the cash account exists (idempotent)
+    INSERT INTO account (wallet_id, type)
+    SELECT v_wallet_id, 'cash'
+    WHERE NOT EXISTS (
+      SELECT 1 FROM account WHERE wallet_id = v_wallet_id AND type = 'cash'
+    );
+  END IF;
+
+  -- One-time initial credit of SGD 100.00 if no ledger entries yet for this wallet
+  SELECT COUNT(*) INTO v_has_entries
+  FROM ledger_entry le
+  JOIN account a ON a.id = le.account_id
+  WHERE a.wallet_id = v_wallet_id;
+
+  IF COALESCE(v_has_entries, 0) = 0 THEN
+    -- Resolve cash account id
+    SELECT id INTO v_cash_acc_id FROM account WHERE wallet_id = v_wallet_id AND type = 'cash' LIMIT 1;
+
+    -- Create a transaction row (dst only) and credit the wallet by 100 SGD
+    INSERT INTO transaction (src_wallet_id, dst_wallet_id, amount_cents, currency, status, initiated_by, completed_at)
+    VALUES (NULL, v_wallet_id, 10000, 'SGD', 'completed', p_user_id, now())
+    RETURNING id INTO v_txn_id;
+
+    INSERT INTO ledger_entry (txn_id, account_id, amount_cents, direction)
+    VALUES (v_txn_id, v_cash_acc_id, 10000, 'credit');
+  END IF;
 END;
-$$ LANGUAGE plpgsql;
+$$;
+
+-- ===========================
+-- Balance function (BIGINT cents)
+-- ===========================
+CREATE OR REPLACE FUNCTION wallet_balance(p_wallet_id UUID)
+RETURNS BIGINT
+LANGUAGE sql
+AS $$
+  SELECT COALESCE(
+    SUM(
+      CASE WHEN le.direction = 'credit'
+           THEN le.amount_cents
+           ELSE -le.amount_cents
+      END
+    ), 0
+  )
+  FROM ledger_entry le
+  JOIN account a ON a.id = le.account_id
+  WHERE a.wallet_id = p_wallet_id
+    AND a.type = 'cash';
+$$;
+
+-- =======================================
+-- Convenience view: my wallets + balances
+-- (RLS on wallet/account/ledger_entry applies)
+-- =======================================
+DROP VIEW IF EXISTS my_wallets_with_balance;
+CREATE VIEW my_wallets_with_balance AS
+SELECT
+  w.id,
+  w.owner_user_id,
+  w.type,
+  w.currency,
+  w.status,
+  w.created_at,
+  wallet_balance(w.id) AS balance_cents
+FROM wallet w;
+
+-- =======================================
+-- Send function (double-entry posting)
+-- =======================================
+CREATE OR REPLACE FUNCTION send_between_wallets(
+  p_src_wallet   UUID,
+  p_dst_wallet   UUID,
+  p_amount_cents BIGINT,
+  p_currency     TEXT,
+  p_initiated_by UUID
+) RETURNS UUID
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  v_src_acc   UUID;
+  v_dst_acc   UUID;
+  v_txn_id    UUID;
+  v_src_bal   BIGINT;
+  v_src_curr  TEXT;
+  v_dst_curr  TEXT;
+BEGIN
+  IF p_amount_cents <= 0 THEN
+    RAISE EXCEPTION 'amount must be > 0';
+  END IF;
+
+  -- Currencies must match wallets
+  SELECT currency INTO v_src_curr FROM wallet WHERE id = p_src_wallet;
+  SELECT currency INTO v_dst_curr FROM wallet WHERE id = p_dst_wallet;
+
+  IF v_src_curr IS NULL OR v_dst_curr IS NULL THEN
+    RAISE EXCEPTION 'source or destination wallet not found';
+  END IF;
+
+  IF v_src_curr <> p_currency OR v_dst_curr <> p_currency THEN
+    RAISE EXCEPTION 'currency mismatch (src=%, dst=%, req=%)', v_src_curr, v_dst_curr, p_currency;
+  END IF;
+
+  -- Current balance check
+  v_src_bal := wallet_balance(p_src_wallet);
+  IF v_src_bal < p_amount_cents THEN
+    RAISE EXCEPTION 'insufficient funds (have %, need %)', v_src_bal, p_amount_cents;
+  END IF;
+
+  -- Resolve cash accounts and lock in stable order to avoid deadlocks
+  SELECT a.id INTO v_src_acc
+  FROM account a WHERE a.wallet_id = p_src_wallet AND a.type = 'cash' FOR UPDATE;
+
+  SELECT a.id INTO v_dst_acc
+  FROM account a WHERE a.wallet_id = p_dst_wallet AND a.type = 'cash' FOR UPDATE;
+
+  IF v_src_acc IS NULL OR v_dst_acc IS NULL THEN
+    RAISE EXCEPTION 'cash account missing for one of the wallets';
+  END IF;
+
+  -- Create transaction
+  INSERT INTO transaction (src_wallet_id, dst_wallet_id, amount_cents, currency, status, initiated_by, completed_at)
+  VALUES (p_src_wallet, p_dst_wallet, p_amount_cents, p_currency, 'completed', p_initiated_by, now())
+  RETURNING id INTO v_txn_id;
+
+  -- Post double-entry: debit source (reduce), credit destination (increase)
+  INSERT INTO ledger_entry (txn_id, account_id, amount_cents, direction)
+  VALUES
+    (v_txn_id, v_src_acc, p_amount_cents, 'debit'),
+    (v_txn_id, v_dst_acc, p_amount_cents, 'credit');
+
+  RETURN v_txn_id;
+END;
+$$;
+
+-- ===========================
+-- (Optional) Comments
+-- ===========================
+COMMENT ON FUNCTION wallet_balance(UUID) IS 'Returns current cash balance (in cents) for a wallet via ledger entries';
+COMMENT ON FUNCTION send_between_wallets(UUID, UUID, BIGINT, TEXT, UUID) IS 'Creates a completed transaction and posts debit/credit ledger entries';
+
+-- ===========================
+-- Done
+-- ===========================

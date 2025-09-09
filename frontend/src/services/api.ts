@@ -4,6 +4,17 @@ import { APP_CFG } from '../lib/config'
 export function useApi() {
   const { token, refreshToken } = useAuth()
   const base = APP_CFG.BACKEND_URL
+  async function readError(res: Response) {
+    const ct = res.headers.get('content-type') || ''
+    try {
+      if (ct.includes('application/json')) {
+        const j = await res.json() as any
+        if (j && typeof j.detail === 'string') return j.detail
+        return JSON.stringify(j)
+      }
+    } catch {}
+    return await res.text()
+  }
   async function request(path: string, init?: RequestInit) {
     const t = token || await refreshToken()
     const res = await fetch(`${base}${path}`, {
@@ -11,8 +22,44 @@ export function useApi() {
       headers: { 'Content-Type': 'application/json', ...(init?.headers || {}), ...(t ? { Authorization: `Bearer ${t}` } : {}) },
       credentials: 'include',
     })
-    if (!res.ok) { const text = await res.text(); throw new Error(`${res.status} ${res.statusText}: ${text}`) }
+    if (!res.ok) { const msg = await readError(res); throw new Error(msg) }
     return res.json()
   }
   return { me: () => request('/me'), myWallets: () => request('/wallets'), bootstrap: () => request('/bootstrap', { method: 'POST' }) }
+}
+
+export async function getWalletBalance(token: string, walletId: string) {
+  const r = await fetch(`${APP_CFG.BACKEND_URL}/wallets/${walletId}/balance`, {
+    headers: { Authorization: `Bearer ${token}` },
+    credentials: 'include',
+  })
+  if (!r.ok) throw new Error(await r.text())
+  return r.json() as Promise<{ wallet_id: string; currency: string; balance: string }>
+}
+
+export async function postSend(
+  token: string,
+  body: { from_wallet_id: string; to_wallet_id: string; amount: string; currency: string; memo?: string }
+) {
+  const r = await fetch(`${APP_CFG.BACKEND_URL}/transactions`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    credentials: 'include',
+    body: JSON.stringify(body),
+  })
+  if (!r.ok) {
+    const ct = r.headers.get('content-type') || ''
+    try {
+      if (ct.includes('application/json')) {
+        const j = await r.json() as any
+        const msg: string = typeof j?.detail === 'string' ? j.detail : JSON.stringify(j)
+        throw new Error(msg)
+      }
+    } catch {}
+    throw new Error(await r.text())
+  }
+  return r.json() as Promise<{ tx_id: string; from_wallet_balance: string; to_wallet_balance: string }>
 }

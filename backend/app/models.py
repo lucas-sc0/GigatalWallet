@@ -3,10 +3,9 @@ import uuid
 import enum
 import datetime as dt
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from sqlalchemy import String, DateTime, ForeignKey, func, UniqueConstraint, BigInteger
+from sqlalchemy import String, DateTime, ForeignKey, func, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID, CITEXT
 from .database import Base
-
 
 def gen_uuid() -> uuid.UUID:
     return uuid.uuid4()
@@ -66,35 +65,9 @@ class Wallet(Base):
     )
 
 
-class Account(Base):
-    __tablename__ = "account"
-
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=gen_uuid)
-    wallet_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("wallet.id"), index=True, nullable=False)
-    type: Mapped[str] = mapped_column(String, default="cash", nullable=False)
-    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
-
-
-class Transaction(Base):
-    __tablename__ = "transaction"
-
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=gen_uuid)
-    src_wallet_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("wallet.id"), nullable=False)
-    dst_wallet_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("wallet.id"), nullable=False)
-    amount_cents: Mapped[int] = mapped_column(BigInteger, nullable=False)
-    currency: Mapped[str] = mapped_column(String, nullable=False)
-    status: Mapped[str] = mapped_column(String, default="pending", nullable=False)  # pending/completed/failed
-    initiated_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("app_user.id"), nullable=False)
-    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
-    completed_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-
-
-class LedgerEntry(Base):
-    __tablename__ = "ledger_entry"
-
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=gen_uuid)
-    txn_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("transaction.id"), nullable=False)
-    account_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("account.id"), nullable=False)
-    amount_cents: Mapped[int] = mapped_column(BigInteger, nullable=False)
-    direction: Mapped[str] = mapped_column(String, nullable=False)  # debit/credit
-    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+"""
+Note: Additional ledger/transaction structures are implemented via SQL functions
+and migrations in the infra directory. ORM mappings for those are not required
+for current API usage and are intentionally omitted here to keep alignment with
+Alembic migrations that currently create only app_user and wallet tables.
+"""
