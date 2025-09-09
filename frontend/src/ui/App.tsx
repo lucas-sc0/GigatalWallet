@@ -2,6 +2,8 @@ import { Routes, Route, Navigate } from 'react-router-dom'
 import { useAuth } from '../services/AuthProvider'
 import MyWallets from './pages/MyWallets'
 import NavBar from './components/NavBar'
+import SendPage from './pages/Send'
+import Me from './pages/Me'
 
 function AuthGate() {
   return (
@@ -23,7 +25,8 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Navigate to="/wallets" replace />} />
           <Route path="/wallets" element={<MyWallets />} />
-          {/* <Route path="/me" element={<Me />} /> if you added it */}
+          <Route path="/send" element={<SendPage />} />
+          <Route path="/me" element={<Me />} />
         </Routes>
       </div>
     </div>

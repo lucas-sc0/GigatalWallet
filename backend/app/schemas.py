@@ -1,7 +1,9 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, EmailStr, condecimal
+from pydantic.config import ConfigDict
 from typing import Optional
 from datetime import datetime
 from uuid import UUID
+from decimal import Decimal
 
 class WalletOut(BaseModel):
     id: UUID
@@ -11,8 +13,7 @@ class WalletOut(BaseModel):
     status: str | None = None
     created_at: datetime | None = None
 
-    class Config:
-        orm_mode = True
+    model_config = ConfigDict(from_attributes=True)
 
 class TxnCreate(BaseModel):
     src_wallet_id: str
@@ -22,3 +23,20 @@ class TxnCreate(BaseModel):
 class TxnOut(BaseModel):
     id: str
     status: str
+
+class BalanceOut(BaseModel):
+    wallet_id: UUID
+    currency: str
+    balance: Decimal
+
+class SendRequest(BaseModel):
+    from_wallet_id: UUID
+    to_wallet_id: UUID
+    amount: condecimal(gt=Decimal("0"), max_digits=18, decimal_places=2)
+    currency: str
+    memo: Optional[str] = None
+
+class SendResponse(BaseModel):
+    tx_id: UUID
+    from_wallet_balance: Decimal
+    to_wallet_balance: Decimal
