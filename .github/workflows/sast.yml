@@ -9,14 +9,14 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write    # needed for PR review comments
+  pull-requests: write   # reviewdog needs this to comment on PRs
   actions: read
 
 jobs:
   sast:
     runs-on: ubuntu-latest
     env:
-      REVIEWDOG_GITHUB_API_TOKEN: ${{ github.token }}
+      REVIEWDOG_GITHUB_API_TOKEN: ${{ github.token }}  # used by reviewdog
 
     steps:
       - name: Checkout
@@ -33,17 +33,15 @@ jobs:
       - name: Install Semgrep
         run: pipx install semgrep
 
-      # --- your requested change (JSON output) ---
+      # JSON (as you asked), plus SARIF for reviewdog
       - name: Run Semgrep (JSON)
         run: |
-          # repo-root scan; tweak with --config packs or path filters as needed
           semgrep \
             --config p/ci --config p/python --config p/javascript --config p/typescript \
             --exclude node_modules --exclude venv --exclude __pycache__ --exclude dist --exclude build \
             --json --output semgrep.json \
             --timeout 600 || true
 
-      # Also produce SARIF (reviewdog handles this best)
       - name: Run Semgrep (SARIF)
         run: |
           semgrep \
@@ -56,7 +54,7 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'   # set to your project’s version if different
+          python-version: '3.11'
 
       - name: Install Bandit
         run: pip install bandit
@@ -65,31 +63,25 @@ jobs:
         run: |
           bandit -r backend -x backend/venv,backend/tests -ll -f sarif -o bandit.sarif || true
 
-      # ------------ Review on PR with reviewdog ------------
-      # (Use action-reviewdog: it can read SARIF and create PR review comments.)
-      - name: Report Semgrep findings (reviewdog)
-        uses: reviewdog/action-reviewdog@v1
+      # ------------ reviewdog (CLI) ------------
+      - name: Install reviewdog
+        uses: reviewdog/action-setup@v1
         with:
-          tool_name: semgrep
-          reporter: github-pr-review
-          filter_mode: diff_context
-          level: warning
-          fail_on_error: 'true'
-          format: sarif
-          input: semgrep.sarif
+          reviewdog_version: latest
+
+      - name: Report Semgrep findings (reviewdog)
+        run: |
+          reviewdog -f=sarif -name="semgrep" \
+            -reporter=github-pr-review -filter-mode=diff_context \
+            -level=warning -fail-on-error=true < semgrep.sarif
 
       - name: Report Bandit findings (reviewdog)
-        uses: reviewdog/action-reviewdog@v1
-        with:
-          tool_name: bandit
-          reporter: github-pr-review
-          filter_mode: diff_context
-          level: warning
-          fail_on_error: 'true'
-          format: sarif
-          input: bandit.sarif
+        run: |
+          reviewdog -f=sarif -name="bandit" \
+            -reporter=github-pr-review -filter-mode=diff_context \
+            -level=warning -fail-on-error=true < bandit.sarif
 
-      # (Optional) Keep raw outputs for download/debugging
+      # Optional: keep raw outputs for download/debugging
       - name: Save artifacts (JSON/SARIF)
         uses: actions/upload-artifact@v4
         with:
@@ -99,15 +91,15 @@ jobs:
             semgrep.sarif
             bandit.sarif
 
-  # --------- CodeQL (separate job; does not require GHAS if you only want PR review comments via reviewdog) ---------
+  # -------- CodeQL (optional; also commented via reviewdog) --------
   codeql:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      actions: read
       pull-requests: write
     env:
       REVIEWDOG_GITHUB_API_TOKEN: ${{ github.token }}
+
     steps:
       - uses: actions/checkout@v4
 
@@ -119,19 +111,20 @@ jobs:
       - uses: github/codeql-action/analyze@v3
         with:
           category: '/language:python-javascript'
-      # Convert CodeQL SARIF to PR review comments (optional)
-      - name: Collect CodeQL SARIF
-        run: |
-          find ./ -name "codeql-results*.sarif" -print0 | xargs -0 -I{} cp {} ./codeql.sarif || true
 
-      - name: Report CodeQL findings (reviewdog)
-        if: hashFiles('codeql.sarif') != ''
-        uses: reviewdog/action-reviewdog@v1
+      - name: Install reviewdog
+        uses: reviewdog/action-setup@v1
         with:
-          tool_name: codeql
-          reporter: github-pr-review
-          filter_mode: diff_context
-          level: warning
-          fail_on_error: 'false'
-          format: sarif
-          input: codeql.sarif
+          reviewdog_version: latest
+
+      - name: Report CodeQL findings (reviewdog if SARIF found)
+        run: |
+          FOUND="$(find . -name '*.sarif' -path '*/codeql*' | head -n 1 || true)"
+          if [ -n "$FOUND" ]; then
+            echo "Using SARIF: $FOUND"
+            reviewdog -f=sarif -name="codeql" \
+              -reporter=github-pr-review -filter-mode=diff_context \
+              -level=warning -fail-on-error=false < "$FOUND"
+          else
+            echo "No CodeQL SARIF found; skipping."
+          fi
