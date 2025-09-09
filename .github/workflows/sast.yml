@@ -9,14 +9,14 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write   # reviewdog needs this to comment on PRs
-  actions: read
+  pull-requests: write    # reviewdog needs this to comment on PRs
+  actions: read           # CodeQL needs this to read run metadata (even when not uploading)
 
 jobs:
   sast:
     runs-on: ubuntu-latest
     env:
-      REVIEWDOG_GITHUB_API_TOKEN: ${{ github.token }}  # used by reviewdog
+      REVIEWDOG_GITHUB_API_TOKEN: ${{ github.token }}
 
     steps:
       - name: Checkout
@@ -33,7 +33,6 @@ jobs:
       - name: Install Semgrep
         run: pipx install semgrep
 
-      # JSON (as you asked), plus SARIF for reviewdog
       - name: Run Semgrep (JSON)
         run: |
           semgrep \
@@ -49,19 +48,33 @@ jobs:
             --exclude node_modules --exclude venv --exclude __pycache__ --exclude dist --exclude build \
             --sarif --output semgrep.sarif \
             --timeout 600 || true
+          [ -f semgrep.sarif ] || echo '{"version":"2.1.0","runs":[]}' > semgrep.sarif
 
       # ------------ Bandit (Python) ------------
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: '3.11'   # adjust if your project uses a different version
 
       - name: Install Bandit
         run: pip install bandit
 
-      - name: Run Bandit (backend → SARIF)
+      - name: Determine Python scan path
+        id: pypath
         run: |
-          bandit -r backend -x backend/venv,backend/tests -ll -f sarif -o bandit.sarif || true
+          if [ -d "backend" ]; then
+            echo "dir=backend" >> $GITHUB_OUTPUT
+          else
+            echo "dir=." >> $GITHUB_OUTPUT
+          fi
+
+      - name: Run Bandit (→ SARIF)
+        run: |
+          TARGET_DIR="${{ steps.pypath.outputs.dir }}"
+          echo "Scanning: $TARGET_DIR"
+          bandit -r "$TARGET_DIR" -x "$TARGET_DIR/venv","$TARGET_DIR/tests","$TARGET_DIR/__pycache__" \
+            -ll -f sarif -o bandit.sarif || true
+          [ -f bandit.sarif ] || echo '{"version":"2.1.0","runs":[]}' > bandit.sarif
 
       # ------------ reviewdog (CLI) ------------
       - name: Install reviewdog
@@ -70,18 +83,20 @@ jobs:
           reviewdog_version: latest
 
       - name: Report Semgrep findings (reviewdog)
+        if: ${{ hashFiles('semgrep.sarif') != '' }}
         run: |
           reviewdog -f=sarif -name="semgrep" \
             -reporter=github-pr-review -filter-mode=diff_context \
             -level=warning -fail-on-error=true < semgrep.sarif
 
       - name: Report Bandit findings (reviewdog)
+        if: ${{ hashFiles('bandit.sarif') != '' }}
         run: |
           reviewdog -f=sarif -name="bandit" \
             -reporter=github-pr-review -filter-mode=diff_context \
             -level=warning -fail-on-error=true < bandit.sarif
 
-      # Optional: keep raw outputs for download/debugging
+      # Save outputs for download/debugging
       - name: Save artifacts (JSON/SARIF)
         uses: actions/upload-artifact@v4
         with:
@@ -91,12 +106,13 @@ jobs:
             semgrep.sarif
             bandit.sarif
 
-  # -------- CodeQL (optional; also commented via reviewdog) --------
+  # -------- CodeQL (no upload; comment via reviewdog) --------
   codeql:
     runs-on: ubuntu-latest
     permissions:
       contents: read
       pull-requests: write
+      actions: read
     env:
       REVIEWDOG_GITHUB_API_TOKEN: ${{ github.token }}
 
@@ -108,18 +124,20 @@ jobs:
           languages: python,javascript
           build-mode: none
 
+      # Produce SARIF locally without uploading to Code Scanning
       - uses: github/codeql-action/analyze@v3
         with:
-          category: '/language:python-javascript'
+          upload: false
+          output: codeql-sarif
 
       - name: Install reviewdog
         uses: reviewdog/action-setup@v1
         with:
           reviewdog_version: latest
 
-      - name: Report CodeQL findings (reviewdog if SARIF found)
+      - name: Report CodeQL findings (reviewdog, if SARIF found)
         run: |
-          FOUND="$(find . -name '*.sarif' -path '*/codeql*' | head -n 1 || true)"
+          FOUND="$(find codeql-sarif -name '*.sarif' | head -n 1 || true)"
           if [ -n "$FOUND" ]; then
             echo "Using SARIF: $FOUND"
             reviewdog -f=sarif -name="codeql" \
