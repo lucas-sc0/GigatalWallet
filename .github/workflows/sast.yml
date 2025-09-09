@@ -1,25 +1,28 @@
-name: SAST (Semgrep + Bandit + CodeQL → GitHub Code Scanning)
+name: SAST (Semgrep + Bandit + CodeQL → PR review via reviewdog)
 
 on:
   push:
     branches: [main, feature/**]
   pull_request:
     branches: [main, feature/**]
+  workflow_dispatch: {}
 
 permissions:
   contents: read
-  security-events: write   # required for upload-sarif and CodeQL
+  pull-requests: write    # needed for PR review comments
   actions: read
 
 jobs:
   sast:
     runs-on: ubuntu-latest
+    env:
+      REVIEWDOG_GITHUB_API_TOKEN: ${{ github.token }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # ------------ Semgrep (SARIF via CLI) ------------
+      # ------------ Semgrep ------------
       - name: Cache Semgrep data
         uses: actions/cache@v4
         with:
@@ -30,29 +33,30 @@ jobs:
       - name: Install Semgrep
         run: pipx install semgrep
 
-      # Frontend (JS/TS)
-      - name: Run Semgrep (frontend → SARIF)
+      # --- your requested change (JSON output) ---
+      - name: Run Semgrep (JSON)
+        run: |
+          # repo-root scan; tweak with --config packs or path filters as needed
+          semgrep \
+            --config p/ci --config p/python --config p/javascript --config p/typescript \
+            --exclude node_modules --exclude venv --exclude __pycache__ --exclude dist --exclude build \
+            --json --output semgrep.json \
+            --timeout 600 || true
+
+      # Also produce SARIF (reviewdog handles this best)
+      - name: Run Semgrep (SARIF)
         run: |
           semgrep \
-            --config p/ci --config p/javascript --config p/typescript \
-            --exclude node_modules --exclude dist --exclude build \
-            --sarif --output semgrep-frontend.sarif \
-            --timeout 600 frontend || true
+            --config p/ci --config p/python --config p/javascript --config p/typescript \
+            --exclude node_modules --exclude venv --exclude __pycache__ --exclude dist --exclude build \
+            --sarif --output semgrep.sarif \
+            --timeout 600 || true
 
-      # Backend (Python)
-      - name: Run Semgrep (backend → SARIF)
-        run: |
-          semgrep \
-            --config p/ci --config p/python \
-            --exclude venv --exclude __pycache__ \
-            --sarif --output semgrep-backend.sarif \
-            --timeout 600 backend || true
-
-      # ------------ Bandit (Python → SARIF) ------------
+      # ------------ Bandit (Python) ------------
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'   # set to your project version if needed
+          python-version: '3.11'   # set to your project’s version if different
 
       - name: Install Bandit
         run: pip install bandit
@@ -61,59 +65,73 @@ jobs:
         run: |
           bandit -r backend -x backend/venv,backend/tests -ll -f sarif -o bandit.sarif || true
 
-      # ------------ Upload SARIF to Code Scanning ------------
-      - name: Upload Semgrep SARIF (frontend)
-        uses: github/codeql-action/upload-sarif@v3
+      # ------------ Review on PR with reviewdog ------------
+      # (Use action-reviewdog: it can read SARIF and create PR review comments.)
+      - name: Report Semgrep findings (reviewdog)
+        uses: reviewdog/action-reviewdog@v1
         with:
-          sarif_file: semgrep-frontend.sarif
+          tool_name: semgrep
+          reporter: github-pr-review
+          filter_mode: diff_context
+          level: warning
+          fail_on_error: 'true'
+          format: sarif
+          input: semgrep.sarif
 
-      - name: Upload Semgrep SARIF (backend)
-        uses: github/codeql-action/upload-sarif@v3
+      - name: Report Bandit findings (reviewdog)
+        uses: reviewdog/action-reviewdog@v1
         with:
-          sarif_file: semgrep-backend.sarif
+          tool_name: bandit
+          reporter: github-pr-review
+          filter_mode: diff_context
+          level: warning
+          fail_on_error: 'true'
+          format: sarif
+          input: bandit.sarif
 
-      - name: Upload Bandit SARIF
-        uses: github/codeql-action/upload-sarif@v3
-        with:
-          sarif_file: bandit.sarif
-
-      # Keep SARIF for debugging / offline review
-      - name: Save SARIF artifacts
+      # (Optional) Keep raw outputs for download/debugging
+      - name: Save artifacts (JSON/SARIF)
         uses: actions/upload-artifact@v4
         with:
-          name: sast-sarif
+          name: sast-results
           path: |
-            semgrep-frontend.sarif
-            semgrep-backend.sarif
+            semgrep.json
+            semgrep.sarif
             bandit.sarif
 
-      # ------------ Optional policy: fail PRs on NEW High/Critical ------------
-      - name: Fail if new HIGH/CRITICAL alerts (PRs only)
-        if: ${{ github.event_name == 'pull_request' }}
-        run: |
-          REF="refs/pull/${{ github.event.pull_request.number }}/merge"
-          gh api repos/${{ github.repository }}/code-scanning/alerts \
-            --paginate -f ref="$REF" \
-            -q '[.[] | select(.state=="open" and (.rule.security_severity=="high" or .rule.security_severity=="critical"))] | length' > count.txt
-          echo "open_high_crit=$(cat count.txt)"
-          if [ "$(cat count.txt)" -gt 0 ]; then
-            echo "Found new HIGH/CRITICAL Code Scanning alerts."; exit 1
-          fi
-        env:
-          GH_TOKEN: ${{ github.token }}
-
-  # -------- CodeQL (complements Semgrep/Bandit) --------
+  # --------- CodeQL (separate job; does not require GHAS if you only want PR review comments via reviewdog) ---------
   codeql:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      security-events: write
-    strategy:
-      fail-fast: false
+      actions: read
+      pull-requests: write
+    env:
+      REVIEWDOG_GITHUB_API_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
+
       - uses: github/codeql-action/init@v3
         with:
           languages: python,javascript
-          build-mode: none  # fine for Python/JS
+          build-mode: none
+
       - uses: github/codeql-action/analyze@v3
+        with:
+          category: '/language:python-javascript'
+      # Convert CodeQL SARIF to PR review comments (optional)
+      - name: Collect CodeQL SARIF
+        run: |
+          find ./ -name "codeql-results*.sarif" -print0 | xargs -0 -I{} cp {} ./codeql.sarif || true
+
+      - name: Report CodeQL findings (reviewdog)
+        if: hashFiles('codeql.sarif') != ''
+        uses: reviewdog/action-reviewdog@v1
+        with:
+          tool_name: codeql
+          reporter: github-pr-review
+          filter_mode: diff_context
+          level: warning
+          fail_on_error: 'false'
+          format: sarif
+          input: codeql.sarif
