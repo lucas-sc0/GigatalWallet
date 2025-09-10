@@ -20,6 +20,12 @@
       "webOrigins": [
         "*"
       ],
+      "defaultClientScopes": [
+        "web-origins",
+        "roles",
+        "profile",
+        "email"
+      ],
       "attributes": {
         "pkce.code.challenge.method": "S256"
       }
@@ -38,6 +44,12 @@
       ],
       "webOrigins": [
         "*"
+      ],
+      "defaultClientScopes": [
+        "web-origins",
+        "roles",
+        "profile",
+        "email"
       ]
     }
   ],

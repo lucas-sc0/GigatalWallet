@@ -38,3 +38,16 @@ def get_db(user: TokenUser = Depends(get_current_user)) -> Session:
         yield db
     finally:
         db.close()
+
+
+def require_roles(*allowed: str):
+    """FastAPI dependency to require at least one of the given roles."""
+    def _dep(user: TokenUser = Depends(get_current_user)) -> TokenUser:
+        for r in user.roles:
+            if r in allowed:
+                return user
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Insufficient role. Requires one of: {', '.join(allowed)}",
+        )
+    return _dep

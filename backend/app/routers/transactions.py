@@ -4,7 +4,7 @@ from sqlalchemy import text
 from uuid import UUID as UUID_t
 from decimal import Decimal
 
-from ..deps.auth import get_current_user, get_db, TokenUser
+from ..deps.auth import get_current_user, get_db, TokenUser, require_roles
 from ..schemas import SendRequest, SendResponse
 from decimal import Decimal, ROUND_HALF_UP
 
@@ -14,7 +14,7 @@ router = APIRouter()
 def create_transaction(
     payload: SendRequest,
     db: Session = Depends(get_db),
-    user: TokenUser = Depends(get_current_user),
+    user: TokenUser = Depends(require_roles("customer")),
 ):
     # Validate currencies of wallets and ownership via queries
     src = db.execute(

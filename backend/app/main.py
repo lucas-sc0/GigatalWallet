@@ -4,6 +4,8 @@ from fastapi.middleware.cors import CORSMiddleware
 # Routers (keep demos/bank/anonymize temporarily for testing)
 from .routers import health, user, wallet, demos, bank, anonymize
 from .routers import users, wallets, transactions, bootstrap
+from .routers import admin as admin_router
+from .routers import merchant as merchant_router
 
 # security middleware
 from .middleware.security import SecurityHeadersMiddleware
@@ -39,6 +41,8 @@ app.include_router(users.router)
 app.include_router(wallets.router)
 app.include_router(transactions.router)
 app.include_router(bootstrap.router)
+app.include_router(admin_router.router)
+app.include_router(merchant_router.router)
 
 @app.get("/")
 def root():
