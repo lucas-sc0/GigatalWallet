@@ -358,3 +358,54 @@ COMMENT ON FUNCTION send_between_wallets(UUID, UUID, BIGINT, TEXT, UUID) IS 'Cre
 -- ===========================
 -- Done
 -- ===========================
+
+-- =======================================
+-- User transaction history (SECURITY DEFINER)
+-- Returns counterpart usernames even with RLS enabled
+-- =======================================
+CREATE OR REPLACE FUNCTION user_txn_history(p_user_id UUID, p_limit INT DEFAULT 50)
+RETURNS TABLE (
+  id UUID,
+  created_at TIMESTAMPTZ,
+  amount_cents BIGINT,
+  currency TEXT,
+  src_wallet_id UUID,
+  dst_wallet_id UUID,
+  src_user_id UUID,
+  dst_user_id UUID,
+  src_email TEXT,
+  dst_email TEXT,
+  src_name TEXT,
+  dst_name TEXT
+)
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT t.id,
+         t.created_at,
+         t.amount_cents,
+         t.currency,
+         t.src_wallet_id,
+         t.dst_wallet_id,
+         sw.owner_user_id AS src_user_id,
+         dw.owner_user_id AS dst_user_id,
+         su.email AS src_email,
+         du.email AS dst_email,
+         su.name  AS src_name,
+         du.name  AS dst_name
+  FROM transaction t
+  LEFT JOIN wallet    sw ON sw.id = t.src_wallet_id
+  LEFT JOIN wallet    dw ON dw.id = t.dst_wallet_id
+  LEFT JOIN app_user  su ON su.id = sw.owner_user_id
+  LEFT JOIN app_user  du ON du.id = dw.owner_user_id
+  WHERE (
+    t.src_wallet_id IN (SELECT id FROM wallet WHERE owner_user_id = p_user_id)
+    OR
+    t.dst_wallet_id IN (SELECT id FROM wallet WHERE owner_user_id = p_user_id)
+  )
+  ORDER BY t.created_at DESC
+  LIMIT GREATEST(1, LEAST(p_limit, 200));
+$$;
+
+GRANT EXECUTE ON FUNCTION user_txn_history(UUID, INT) TO app_role;

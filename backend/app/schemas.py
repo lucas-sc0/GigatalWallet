@@ -40,3 +40,18 @@ class SendResponse(BaseModel):
     tx_id: UUID
     from_wallet_balance: Decimal
     to_wallet_balance: Decimal
+
+
+class TxnHistoryItem(BaseModel):
+    id: UUID
+    created_at: datetime
+    amount_cents: int
+    currency: str
+    src_wallet_id: Optional[UUID] = None
+    dst_wallet_id: Optional[UUID] = None
+    src_user_id: Optional[UUID] = None
+    dst_user_id: Optional[UUID] = None
+    src_email: Optional[EmailStr] = None
+    dst_email: Optional[EmailStr] = None
+    src_name: Optional[str] = None
+    dst_name: Optional[str] = None

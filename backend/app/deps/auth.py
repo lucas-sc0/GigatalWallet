@@ -11,6 +11,10 @@ class TokenUser(BaseModel):
     sub: str
     email: Optional[EmailStr] = None
     roles: list[str] = []
+    name: Optional[str] = None
+    given_name: Optional[str] = None
+    family_name: Optional[str] = None
+    preferred_username: Optional[str] = None
 
 def _extract_roles(claims: dict) -> list[str]:
     roles = []
@@ -42,7 +46,15 @@ def get_current_user(authorization: Optional[str] = Header(None)) -> TokenUser:
         if not ident:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token claims: missing sub")
         sub = str(uuid.uuid5(uuid.NAMESPACE_URL, f"{settings.keycloak_issuer}:{ident}"))
-    return TokenUser(sub=sub, email=claims.get("email"), roles=_extract_roles(claims))
+    return TokenUser(
+        sub=sub,
+        email=claims.get("email"),
+        roles=_extract_roles(claims),
+        name=claims.get("name"),
+        given_name=claims.get("given_name"),
+        family_name=claims.get("family_name"),
+        preferred_username=claims.get("preferred_username"),
+    )
 
 def get_db(user: TokenUser = Depends(get_current_user)) -> Session:
     db = SessionLocal()
