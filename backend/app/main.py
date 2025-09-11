@@ -20,6 +20,9 @@ app.add_middleware(SecurityHeadersMiddleware)
 origins = [
     "http://localhost:5173",
     "http://localhost:8081",
+    # After container resets, browsers sometimes resolve to 127.0.0.1
+    "http://127.0.0.1:5173",
+    "http://127.0.0.1:8081",
 ]
 
 app.add_middleware(

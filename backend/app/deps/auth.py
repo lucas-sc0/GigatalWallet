@@ -2,6 +2,8 @@ from fastapi import Depends, HTTPException, status, Header
 from typing import Optional
 from pydantic import BaseModel, EmailStr
 from ..security import verify_jwt
+from ..settings import settings
+import uuid
 from ..db import SessionLocal, set_current_user
 from sqlalchemy.orm import Session
 
@@ -28,7 +30,19 @@ def get_current_user(authorization: Optional[str] = Header(None)) -> TokenUser:
         claims = verify_jwt(token)
     except Exception as e:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token") from e
-    return TokenUser(sub=claims.get("sub"), email=claims.get("email"), roles=_extract_roles(claims))
+    sub = claims.get("sub")
+    if not isinstance(sub, str) or not sub:
+        # Derive a stable UUID from other identifiers if sub is missing
+        ident = (
+            claims.get("sub")
+            or claims.get("sid")
+            or claims.get("preferred_username")
+            or claims.get("email")
+        )
+        if not ident:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token claims: missing sub")
+        sub = str(uuid.uuid5(uuid.NAMESPACE_URL, f"{settings.keycloak_issuer}:{ident}"))
+    return TokenUser(sub=sub, email=claims.get("email"), roles=_extract_roles(claims))
 
 def get_db(user: TokenUser = Depends(get_current_user)) -> Session:
     db = SessionLocal()
