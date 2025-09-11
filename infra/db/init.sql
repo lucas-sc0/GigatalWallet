@@ -162,6 +162,8 @@ DECLARE
   v_cash_acc_id UUID;
   v_has_entries BIGINT;
   v_txn_id      UUID;
+  v_old_phone   TEXT;
+  v_old_name    TEXT;
 BEGIN
   -- If email belongs to another id, migrate that user's data to this id
   SELECT id INTO v_existing_id
@@ -170,20 +172,26 @@ BEGIN
   LIMIT 1;
 
   IF v_existing_id IS NOT NULL AND v_existing_id <> p_user_id THEN
-    -- Move wallets to new id
-    UPDATE wallet SET owner_user_id = p_user_id WHERE owner_user_id = v_existing_id;
+    -- Copy details from existing user (if present)
+    SELECT phone, name INTO v_old_phone, v_old_name FROM app_user WHERE id = v_existing_id;
 
-    -- Update the user row to the new id (if the old id row exists)
-    UPDATE app_user
-      SET id = p_user_id, email = p_email, status = 'active'
-      WHERE id = v_existing_id;
+    -- 1) Ensure a placeholder row exists for the new id so FK updates won't fail
+    INSERT INTO app_user (id, email, phone, name, status)
+    VALUES (p_user_id, NULL, v_old_phone, v_old_name, 'active')
+    ON CONFLICT (id) DO UPDATE
+      SET phone  = COALESCE(EXCLUDED.phone, app_user.phone),
+          name   = COALESCE(EXCLUDED.name, app_user.name),
+          status = 'active';
 
-    -- If UPDATE above didn't find a row (edge case), ensure row exists now
-    IF NOT FOUND THEN
-      INSERT INTO app_user (id, email, status) VALUES (p_user_id, p_email, 'active')
-      ON CONFLICT (id) DO UPDATE
-        SET email = EXCLUDED.email, status = 'active';
-    END IF;
+    -- 2) Repoint all child rows to the new id (avoid FK violations)
+    UPDATE wallet       SET owner_user_id = p_user_id WHERE owner_user_id = v_existing_id;
+    UPDATE transaction  SET initiated_by  = p_user_id WHERE initiated_by  = v_existing_id;
+
+    -- 3) Remove the old user row now that nothing references it
+    DELETE FROM app_user WHERE id = v_existing_id;
+
+    -- 4) Set final email on the new row (unique constraint is now free)
+    UPDATE app_user SET email = p_email, status = 'active' WHERE id = p_user_id;
 
   ELSE
     -- Normal upsert by id
