@@ -24,7 +24,15 @@ def _extract_roles(claims: dict) -> list[str]:
     ra = claims.get("resource_access", {})
     for _, v in ra.items():
         roles.extend(v.get("roles", []))
-    return sorted(set(roles))
+    # Normalize to exactly one effective role (exclusive): merchant > admin > customer
+    s = set(roles)
+    if "merchant" in s:
+        return ["merchant"]
+    if "admin" in s:
+        return ["admin"]
+    if "customer" in s:
+        return ["customer"]
+    return []
 
 def get_current_user(authorization: Optional[str] = Header(None)) -> TokenUser:
     if not authorization or not authorization.lower().startswith("bearer "):

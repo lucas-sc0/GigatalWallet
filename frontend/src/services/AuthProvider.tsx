@@ -70,7 +70,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const parsed: any = kc.tokenParsed || {}
           const realmRoles: string[] = parsed?.realm_access?.roles || []
           const resRoles: string[] = Object.values(parsed?.resource_access || {}).flatMap((r: any) => r?.roles || [])
-          setRoles(Array.from(new Set([...(realmRoles || []), ...(resRoles || [])])))
+          const s = new Set([...(realmRoles || []), ...(resRoles || [])])
+          const normalized = s.has('merchant') ? ['merchant'] : s.has('admin') ? ['admin'] : s.has('customer') ? ['customer'] : []
+          setRoles(normalized)
         } catch {}
 
         kc.onAuthSuccess = () => {
@@ -80,7 +82,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             const parsed: any = kc.tokenParsed || {}
             const realmRoles: string[] = parsed?.realm_access?.roles || []
             const resRoles: string[] = Object.values(parsed?.resource_access || {}).flatMap((r: any) => r?.roles || [])
-            setRoles(Array.from(new Set([...(realmRoles || []), ...(resRoles || [])])))
+            const s = new Set([...(realmRoles || []), ...(resRoles || [])])
+            const normalized = s.has('merchant') ? ['merchant'] : s.has('admin') ? ['admin'] : s.has('customer') ? ['customer'] : []
+            setRoles(normalized)
           } catch {}
         }
         kc.onTokenExpired = async () => {
@@ -92,7 +96,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 const parsed: any = kc.tokenParsed || {}
                 const realmRoles: string[] = parsed?.realm_access?.roles || []
                 const resRoles: string[] = Object.values(parsed?.resource_access || {}).flatMap((r: any) => r?.roles || [])
-                setRoles(Array.from(new Set([...(realmRoles || []), ...(resRoles || [])])))
+                const s = new Set([...(realmRoles || []), ...(resRoles || [])])
+                const normalized = s.has('merchant') ? ['merchant'] : s.has('admin') ? ['admin'] : s.has('customer') ? ['customer'] : []
+                setRoles(normalized)
               } catch {}
             }
           } catch {
