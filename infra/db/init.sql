@@ -41,6 +41,14 @@ CREATE TABLE IF NOT EXISTS wallet (
   created_at    TIMESTAMPTZ DEFAULT now()
 );
 
+-- Map Keycloak roles to users for admin analytics
+CREATE TABLE IF NOT EXISTS app_user_role (
+  user_id UUID REFERENCES app_user(id) ON DELETE CASCADE,
+  role    TEXT NOT NULL CHECK (role IN ('customer','merchant','admin')),
+  created_at TIMESTAMPTZ DEFAULT now(),
+  PRIMARY KEY (user_id, role)
+);
+
 CREATE TABLE IF NOT EXISTS account (
   id         UUID PRIMARY KEY,
   wallet_id  UUID REFERENCES wallet(id) ON DELETE CASCADE,
@@ -413,3 +421,62 @@ AS $$
 $$;
 
 GRANT EXECUTE ON FUNCTION user_txn_history(UUID, INT) TO app_role;
+
+-- =======================================
+-- Admin: wallets overview across all users (SECURITY DEFINER)
+-- =======================================
+CREATE OR REPLACE FUNCTION admin_wallets_overview(p_limit INT DEFAULT 10000)
+RETURNS TABLE (
+  user_id UUID,
+  email TEXT,
+  user_created_at TIMESTAMPTZ,
+  wallet_id UUID,
+  wallet_type TEXT,
+  currency TEXT,
+  balance_cents BIGINT
+)
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT u.id        AS user_id,
+         u.email     AS email,
+         u.created_at AS user_created_at,
+         w.id        AS wallet_id,
+         w.type      AS wallet_type,
+         w.currency  AS currency,
+         wallet_balance(w.id) AS balance_cents
+  FROM wallet w
+  JOIN app_user u ON u.id = w.owner_user_id
+  ORDER BY u.created_at DESC, w.created_at DESC
+  LIMIT GREATEST(1, LEAST(p_limit, 100000));
+$$;
+
+GRANT EXECUTE ON FUNCTION admin_wallets_overview(INT) TO app_role;
+
+-- =======================================
+-- Helper: ensure roles for a user (idempotent)
+-- =======================================
+CREATE OR REPLACE FUNCTION ensure_user_roles(p_user_id UUID, p_roles TEXT[])
+RETURNS VOID
+LANGUAGE plpgsql
+AS $$
+DECLARE r TEXT;
+BEGIN
+  -- Remove roles no longer present
+  DELETE FROM app_user_role
+   WHERE user_id = p_user_id
+     AND role <> ALL(p_roles);
+
+  -- Insert any missing roles from p_roles
+  FOREACH r IN ARRAY p_roles LOOP
+    IF r IN ('customer','merchant','admin') THEN
+      INSERT INTO app_user_role(user_id, role)
+      VALUES (p_user_id, r)
+      ON CONFLICT (user_id, role) DO NOTHING;
+    END IF;
+  END LOOP;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION ensure_user_roles(UUID, TEXT[]) TO app_role;

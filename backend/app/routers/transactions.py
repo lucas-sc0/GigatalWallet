@@ -15,7 +15,7 @@ router = APIRouter()
 def list_my_transactions(
     limit: int = 50,
     db: Session = Depends(get_db),
-    user: TokenUser = Depends(require_roles("customer")),
+    user: TokenUser = Depends(require_roles("customer", "merchant", "admin")),
 ):
     rows = db.execute(
         text("SELECT * FROM user_txn_history(:uid, :lim)"),
