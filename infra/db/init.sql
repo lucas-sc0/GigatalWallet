@@ -371,6 +371,8 @@ RETURNS TABLE (
   currency TEXT,
   src_wallet_id UUID,
   dst_wallet_id UUID,
+  src_wallet_label TEXT,
+  dst_wallet_label TEXT,
   src_user_id UUID,
   dst_user_id UUID,
   src_email TEXT,
@@ -388,11 +390,13 @@ AS $$
          t.currency,
          t.src_wallet_id,
          t.dst_wallet_id,
+         CASE WHEN t.src_wallet_id IS NULL THEN 'Initial top-up' ELSE t.src_wallet_id::text END AS src_wallet_label,
+         t.dst_wallet_id::text AS dst_wallet_label,
          sw.owner_user_id AS src_user_id,
          dw.owner_user_id AS dst_user_id,
          su.email AS src_email,
          du.email AS dst_email,
-         su.name  AS src_name,
+         CASE WHEN t.src_wallet_id IS NULL THEN 'Initial top-up' ELSE su.name END AS src_name,
          du.name  AS dst_name
   FROM transaction t
   LEFT JOIN wallet    sw ON sw.id = t.src_wallet_id

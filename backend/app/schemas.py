@@ -49,6 +49,8 @@ class TxnHistoryItem(BaseModel):
     currency: str
     src_wallet_id: Optional[UUID] = None
     dst_wallet_id: Optional[UUID] = None
+    src_wallet_label: Optional[str] = None
+    dst_wallet_label: Optional[str] = None
     src_user_id: Optional[UUID] = None
     dst_user_id: Optional[UUID] = None
     src_email: Optional[EmailStr] = None

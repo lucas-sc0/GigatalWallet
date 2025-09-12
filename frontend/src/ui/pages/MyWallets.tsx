@@ -150,7 +150,7 @@ export default function MyWallets() {
                     <div className="min-w-0">
                       <div className="font-medium truncate">{fromName} → {toName}</div>
                       <div className="text-sm text-gray-500 truncate">
-                        {t.src_wallet_id || '—'} → {t.dst_wallet_id || '—'} • {new Date(t.created_at).toLocaleString()}
+                        {(t.src_wallet_label || (t.src_wallet_id ? String(t.src_wallet_id) : 'Initial top-up'))} → {(t.dst_wallet_label || t.dst_wallet_id || '—')} • {new Date(t.created_at).toLocaleString()}
                       </div>
                     </div>
                     <div className="text-right">
