@@ -35,10 +35,18 @@ CREATE TABLE IF NOT EXISTS app_user (
 CREATE TABLE IF NOT EXISTS wallet (
   id            UUID PRIMARY KEY,
   owner_user_id UUID REFERENCES app_user(id) ON DELETE CASCADE,
-  type          TEXT CHECK (type IN ('customer','merchant')),
+  type          TEXT CHECK (type IN ('customer','merchant','admin')),
   currency      TEXT DEFAULT 'SGD',
   status        TEXT,
   created_at    TIMESTAMPTZ DEFAULT now()
+);
+
+-- Map Keycloak roles to users for admin analytics
+CREATE TABLE IF NOT EXISTS app_user_role (
+  user_id UUID REFERENCES app_user(id) ON DELETE CASCADE,
+  role    TEXT NOT NULL CHECK (role IN ('customer','merchant','admin')),
+  created_at TIMESTAMPTZ DEFAULT now(),
+  PRIMARY KEY (user_id, role)
 );
 
 CREATE TABLE IF NOT EXISTS account (
@@ -162,6 +170,8 @@ DECLARE
   v_cash_acc_id UUID;
   v_has_entries BIGINT;
   v_txn_id      UUID;
+  v_old_phone   TEXT;
+  v_old_name    TEXT;
 BEGIN
   -- If email belongs to another id, migrate that user's data to this id
   SELECT id INTO v_existing_id
@@ -170,20 +180,26 @@ BEGIN
   LIMIT 1;
 
   IF v_existing_id IS NOT NULL AND v_existing_id <> p_user_id THEN
-    -- Move wallets to new id
-    UPDATE wallet SET owner_user_id = p_user_id WHERE owner_user_id = v_existing_id;
+    -- Copy details from existing user (if present)
+    SELECT phone, name INTO v_old_phone, v_old_name FROM app_user WHERE id = v_existing_id;
 
-    -- Update the user row to the new id (if the old id row exists)
-    UPDATE app_user
-      SET id = p_user_id, email = p_email, status = 'active'
-      WHERE id = v_existing_id;
+    -- 1) Ensure a placeholder row exists for the new id so FK updates won't fail
+    INSERT INTO app_user (id, email, phone, name, status)
+    VALUES (p_user_id, NULL, v_old_phone, v_old_name, 'active')
+    ON CONFLICT (id) DO UPDATE
+      SET phone  = COALESCE(EXCLUDED.phone, app_user.phone),
+          name   = COALESCE(EXCLUDED.name, app_user.name),
+          status = 'active';
 
-    -- If UPDATE above didn't find a row (edge case), ensure row exists now
-    IF NOT FOUND THEN
-      INSERT INTO app_user (id, email, status) VALUES (p_user_id, p_email, 'active')
-      ON CONFLICT (id) DO UPDATE
-        SET email = EXCLUDED.email, status = 'active';
-    END IF;
+    -- 2) Repoint all child rows to the new id (avoid FK violations)
+    UPDATE wallet       SET owner_user_id = p_user_id WHERE owner_user_id = v_existing_id;
+    UPDATE transaction  SET initiated_by  = p_user_id WHERE initiated_by  = v_existing_id;
+
+    -- 3) Remove the old user row now that nothing references it
+    DELETE FROM app_user WHERE id = v_existing_id;
+
+    -- 4) Set final email on the new row (unique constraint is now free)
+    UPDATE app_user SET email = p_email, status = 'active' WHERE id = p_user_id;
 
   ELSE
     -- Normal upsert by id
@@ -350,3 +366,156 @@ COMMENT ON FUNCTION send_between_wallets(UUID, UUID, BIGINT, TEXT, UUID) IS 'Cre
 -- ===========================
 -- Done
 -- ===========================
+
+-- =======================================
+-- User transaction history (SECURITY DEFINER)
+-- Returns counterpart usernames even with RLS enabled
+-- =======================================
+CREATE OR REPLACE FUNCTION user_txn_history(p_user_id UUID, p_limit INT DEFAULT 50)
+RETURNS TABLE (
+  id UUID,
+  created_at TIMESTAMPTZ,
+  amount_cents BIGINT,
+  currency TEXT,
+  src_wallet_id UUID,
+  dst_wallet_id UUID,
+  src_wallet_label TEXT,
+  dst_wallet_label TEXT,
+  src_user_id UUID,
+  dst_user_id UUID,
+  src_email TEXT,
+  dst_email TEXT,
+  src_name TEXT,
+  dst_name TEXT
+)
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT t.id,
+         t.created_at,
+         t.amount_cents,
+         t.currency,
+         t.src_wallet_id,
+         t.dst_wallet_id,
+         CASE WHEN t.src_wallet_id IS NULL THEN 'Initial top-up' ELSE t.src_wallet_id::text END AS src_wallet_label,
+         t.dst_wallet_id::text AS dst_wallet_label,
+         sw.owner_user_id AS src_user_id,
+         dw.owner_user_id AS dst_user_id,
+         su.email AS src_email,
+         du.email AS dst_email,
+         CASE WHEN t.src_wallet_id IS NULL THEN 'Initial top-up' ELSE su.name END AS src_name,
+         du.name  AS dst_name
+  FROM transaction t
+  LEFT JOIN wallet    sw ON sw.id = t.src_wallet_id
+  LEFT JOIN wallet    dw ON dw.id = t.dst_wallet_id
+  LEFT JOIN app_user  su ON su.id = sw.owner_user_id
+  LEFT JOIN app_user  du ON du.id = dw.owner_user_id
+  WHERE (
+    t.src_wallet_id IN (SELECT id FROM wallet WHERE owner_user_id = p_user_id)
+    OR
+    t.dst_wallet_id IN (SELECT id FROM wallet WHERE owner_user_id = p_user_id)
+  )
+  ORDER BY t.created_at DESC
+  LIMIT GREATEST(1, LEAST(p_limit, 200));
+$$;
+
+GRANT EXECUTE ON FUNCTION user_txn_history(UUID, INT) TO app_role;
+
+-- =======================================
+-- Admin: wallets overview across all users (SECURITY DEFINER)
+-- =======================================
+CREATE OR REPLACE FUNCTION admin_wallets_overview(p_limit INT DEFAULT 10000)
+RETURNS TABLE (
+  user_id UUID,
+  email TEXT,
+  user_created_at TIMESTAMPTZ,
+  wallet_id UUID,
+  wallet_type TEXT,
+  currency TEXT,
+  balance_cents BIGINT
+)
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT u.id        AS user_id,
+         u.email     AS email,
+         u.created_at AS user_created_at,
+         w.id        AS wallet_id,
+         w.type      AS wallet_type,
+         w.currency  AS currency,
+         wallet_balance(w.id) AS balance_cents
+  FROM wallet w
+  JOIN app_user u ON u.id = w.owner_user_id
+  ORDER BY u.created_at DESC, w.created_at DESC
+  LIMIT GREATEST(1, LEAST(p_limit, 100000));
+$$;
+
+GRANT EXECUTE ON FUNCTION admin_wallets_overview(INT) TO app_role;
+
+-- =======================================
+-- Helper: ensure roles for a user (idempotent)
+-- =======================================
+CREATE OR REPLACE FUNCTION ensure_user_roles(p_user_id UUID, p_roles TEXT[])
+RETURNS VOID
+LANGUAGE plpgsql
+AS $$
+DECLARE r TEXT;
+BEGIN
+  -- Remove roles no longer present
+  DELETE FROM app_user_role
+   WHERE user_id = p_user_id
+     AND role <> ALL(p_roles);
+
+  -- Insert any missing roles from p_roles
+  FOREACH r IN ARRAY p_roles LOOP
+    IF r IN ('customer','merchant','admin') THEN
+      INSERT INTO app_user_role(user_id, role)
+      VALUES (p_user_id, r)
+      ON CONFLICT (user_id, role) DO NOTHING;
+    END IF;
+  END LOOP;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION ensure_user_roles(UUID, TEXT[]) TO app_role;
+
+-- =======================================
+-- Helper: ensure wallet type matches role (idempotent)
+-- =======================================
+CREATE OR REPLACE FUNCTION ensure_wallet_type(p_user_id UUID, p_type TEXT)
+RETURNS VOID
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  v_wallet_id UUID;
+  v_current_type TEXT;
+BEGIN
+  IF p_type NOT IN ('customer','merchant','admin') THEN
+    RETURN;
+  END IF;
+
+  SELECT id, type INTO v_wallet_id, v_current_type
+  FROM wallet
+  WHERE owner_user_id = p_user_id
+  LIMIT 1;
+
+  IF v_wallet_id IS NULL THEN
+    INSERT INTO wallet (owner_user_id, type, currency, status)
+    VALUES (p_user_id, p_type, 'SGD', 'active')
+    RETURNING id INTO v_wallet_id;
+  ELSIF v_current_type <> p_type THEN
+    UPDATE wallet SET type = p_type WHERE id = v_wallet_id;
+  END IF;
+
+  -- Ensure the cash account exists
+  INSERT INTO account (wallet_id, type)
+  SELECT v_wallet_id, 'cash'
+  WHERE NOT EXISTS (
+    SELECT 1 FROM account WHERE wallet_id = v_wallet_id AND type = 'cash'
+  );
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION ensure_wallet_type(UUID, TEXT) TO app_role;

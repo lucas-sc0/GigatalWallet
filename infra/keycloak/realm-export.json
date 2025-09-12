@@ -10,6 +10,14 @@
   "verifyEmail": false,
   "rememberMe": true,
 
+  "defaultRole": {
+    "name": "default-roles-wallet-realm",
+    "description": "Default roles for new users of wallet-realm",
+    "composite": true,
+    "clientRole": false,
+    "containerId": "wallet-realm"
+  },
+
   "clients": [
     {
       "clientId": "wallet-frontend",
@@ -19,6 +27,12 @@
       ],
       "webOrigins": [
         "*"
+      ],
+      "defaultClientScopes": [
+        "web-origins",
+        "roles",
+        "profile",
+        "email"
       ],
       "attributes": {
         "pkce.code.challenge.method": "S256"
@@ -38,11 +52,28 @@
       ],
       "webOrigins": [
         "*"
+      ],
+      "defaultClientScopes": [
+        "web-origins",
+        "roles",
+        "profile",
+        "email"
       ]
     }
   ],
   "roles": {
     "realm": [
+      {
+        "name": "default-roles-wallet-realm",
+        "description": "Assigned to all new users; includes 'customer'",
+        "composite": true,
+        "clientRole": false,
+        "containerId": "wallet-realm",
+        "composites": {
+          "realm": ["customer"],
+          "client": {}
+        }
+      },
       {
         "name": "customer"
       },

@@ -25,14 +25,13 @@ def verify_jwt(token: str) -> Dict[str, Any]:
         if not key:
             raise JWTError("Signing key not found for token kid")
 
-        # Dev-friendly: verify signature and audience, but skip strict issuer check.
+        # Verify signature; relax audience/issuer checks for smoother local dev.
         claims = jwt.decode(
             token,
             key,
-            algorithms=["RS256", "RS384", "RS512"],
-            audience=settings.keycloak_audience,            # keep aud check (set to "account")
-            options={"verify_aud": True, "verify_iss": False},
-            # issuer=settings.keycloak_issuer,             # <- omit to avoid localhost vs keycloak mismatch
+            algorithms=["RS256", "RS384", "RS512", "ES256", "ES384", "ES512"],
+            options={"verify_aud": False, "verify_iss": False},
+            # issuer=settings.keycloak_issuer,
         )
         return claims
     except JWTError as e:

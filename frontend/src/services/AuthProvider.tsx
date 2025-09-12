@@ -10,9 +10,11 @@ type AuthContextValue = {
   isAuthenticated: boolean
   initializing: boolean
   token: string | null
+  roles: string[]
   login: () => void
   logout: () => void
   refreshToken: () => Promise<string | null>
+  hasRole: (role: string) => boolean
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined)
@@ -36,6 +38,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isAuthenticated, setAuthenticated] = useState(false)
   const [initializing, setInitializing] = useState(true)
   const [token, setToken] = useState<string | null>(null)
+  const [roles, setRoles] = useState<string[]>([])
   const didInit = useRef(false)
 
   useEffect(() => {
@@ -63,18 +66,45 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setKeycloak(kc)
         setAuthenticated(auth)
         setToken(kc.token ?? null)
+        try {
+          const parsed: any = kc.tokenParsed || {}
+          const realmRoles: string[] = parsed?.realm_access?.roles || []
+          const resRoles: string[] = Object.values(parsed?.resource_access || {}).flatMap((r: any) => r?.roles || [])
+          const s = new Set([...(realmRoles || []), ...(resRoles || [])])
+          const normalized = s.has('merchant') ? ['merchant'] : s.has('admin') ? ['admin'] : s.has('customer') ? ['customer'] : []
+          setRoles(normalized)
+        } catch {}
 
         kc.onAuthSuccess = () => {
           setAuthenticated(true)
           setToken(kc.token ?? null)
+          try {
+            const parsed: any = kc.tokenParsed || {}
+            const realmRoles: string[] = parsed?.realm_access?.roles || []
+            const resRoles: string[] = Object.values(parsed?.resource_access || {}).flatMap((r: any) => r?.roles || [])
+            const s = new Set([...(realmRoles || []), ...(resRoles || [])])
+            const normalized = s.has('merchant') ? ['merchant'] : s.has('admin') ? ['admin'] : s.has('customer') ? ['customer'] : []
+            setRoles(normalized)
+          } catch {}
         }
         kc.onTokenExpired = async () => {
           try {
             const refreshed = await kc.updateToken(30)
-            if (refreshed && kc.token) setToken(kc.token)
+            if (refreshed && kc.token) {
+              setToken(kc.token)
+              try {
+                const parsed: any = kc.tokenParsed || {}
+                const realmRoles: string[] = parsed?.realm_access?.roles || []
+                const resRoles: string[] = Object.values(parsed?.resource_access || {}).flatMap((r: any) => r?.roles || [])
+                const s = new Set([...(realmRoles || []), ...(resRoles || [])])
+                const normalized = s.has('merchant') ? ['merchant'] : s.has('admin') ? ['admin'] : s.has('customer') ? ['customer'] : []
+                setRoles(normalized)
+              } catch {}
+            }
           } catch {
             setAuthenticated(false)
             setToken(null)
+            setRoles([])
           }
         }
       })
@@ -89,6 +119,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     isAuthenticated,
     initializing,
     token,
+    roles,
     login: () => keycloak?.login(),
     logout: () => keycloak?.logout(),
     refreshToken: async () => {
@@ -104,7 +135,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return null
       }
     },
-  }), [keycloak, isAuthenticated, initializing, token])
+    hasRole: (role: string) => roles.includes(role),
+  }), [keycloak, isAuthenticated, initializing, token, roles])
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

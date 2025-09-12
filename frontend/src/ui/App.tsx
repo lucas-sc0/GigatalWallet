@@ -4,6 +4,8 @@ import MyWallets from './pages/MyWallets'
 import NavBar from './components/NavBar'
 import SendPage from './pages/Send'
 import Me from './pages/Me'
+import Admin from './pages/Admin'
+import Merchant from './pages/Merchant'
 
 function AuthGate() {
   return (
@@ -14,7 +16,7 @@ function AuthGate() {
 }
 
 export default function App() {
-  const { isAuthenticated, initializing } = useAuth()
+  const { isAuthenticated, initializing, hasRole } = useAuth()
   if (initializing) return <AuthGate />
   if (!isAuthenticated) return null
 
@@ -25,8 +27,10 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Navigate to="/wallets" replace />} />
           <Route path="/wallets" element={<MyWallets />} />
-          <Route path="/send" element={<SendPage />} />
+          <Route path="/send" element={hasRole('customer') ? <SendPage /> : <Navigate to="/wallets" replace />} />
           <Route path="/me" element={<Me />} />
+          <Route path="/merchant" element={hasRole('merchant') ? <Merchant /> : <Navigate to="/wallets" replace />} />
+          <Route path="/admin" element={hasRole('admin') ? <Admin /> : <Navigate to="/wallets" replace />} />
         </Routes>
       </div>
     </div>

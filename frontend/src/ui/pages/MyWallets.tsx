@@ -18,6 +18,7 @@ export default function MyWallets() {
   const { token } = useAuth()
   const [me, setMe] = useState<any>(null)
   const [wallets, setWallets] = useState<Wallet[]>([])
+  const [txns, setTxns] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -40,6 +41,7 @@ export default function MyWallets() {
 
         const m = await api.me()
         const ws = await api.myWallets()
+        const th = await api.myTransactions(50)
 
         // If backend already returns balance_cents, use it.
         // Otherwise fetch each balance individually.
@@ -62,11 +64,13 @@ export default function MyWallets() {
           if (!cancelled) {
             setMe(m)
             setWallets(withBalances)
+            setTxns(th)
           }
         } else {
           if (!cancelled) {
             setMe(m)
             setWallets(ws)
+            setTxns(th)
           }
         }
       } catch (e: any) {
@@ -84,10 +88,17 @@ export default function MyWallets() {
   return (
     <div className="space-y-6">
       <div className="bg-white rounded-2xl shadow p-4">
-        <h2 className="text-lg font-semibold mb-2">Signed in</h2>
-        <pre className="text-sm bg-gray-50 p-3 rounded-lg overflow-auto">
-          {JSON.stringify(me, null, 2)}
-        </pre>
+        <h1 className="text-2xl font-semibold">
+          Welcome{me?.given_name || me?.family_name || me?.name || me?.email ? ',' : ''}
+          {' '}
+          {(
+            me?.name ||
+            [me?.given_name, me?.family_name].filter(Boolean).join(' ') ||
+            me?.preferred_username ||
+            me?.email ||
+            'Customer'
+          )}
+        </h1>
       </div>
 
       <div className="bg-white rounded-2xl shadow p-4">
@@ -117,6 +128,41 @@ export default function MyWallets() {
             <li className="py-6 text-gray-500">No wallets yet.</li>
           )}
         </ul>
+      </div>
+
+      <div className="bg-white rounded-2xl shadow p-4">
+        <div className="flex items-center justify-between mb-2">
+          <h2 className="text-lg font-semibold">Transaction History</h2>
+          <span className="text-sm text-gray-500">{txns.length}</span>
+        </div>
+
+        {txns.length === 0 ? (
+          <div className="py-6 text-gray-500">No transaction history. Make a transfer today!</div>
+        ) : (
+          <ul className="divide-y">
+            {txns.map((t) => {
+              const amt = formatCents(t.amount_cents, t.currency)
+              const fromName = t.src_name || t.src_email || (t.src_wallet_id ? String(t.src_wallet_id) : '—')
+              const toName = t.dst_name || t.dst_email || (t.dst_wallet_id ? String(t.dst_wallet_id) : '—')
+              return (
+                <li key={t.id} className="py-3">
+                  <div className="flex items-center justify-between">
+                    <div className="min-w-0">
+                      <div className="font-medium truncate">{fromName} → {toName}</div>
+                      <div className="text-sm text-gray-500 truncate">
+                        {(t.src_wallet_label || (t.src_wallet_id ? String(t.src_wallet_id) : 'Initial top-up'))} → {(t.dst_wallet_label || t.dst_wallet_id || '—')} • {new Date(t.created_at).toLocaleString()}
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="font-medium">{amt}</div>
+                      <div className="text-xs text-gray-500 uppercase tracking-wide">{t.currency}</div>
+                    </div>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        )}
       </div>
     </div>
   )

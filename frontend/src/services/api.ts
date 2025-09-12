@@ -25,7 +25,12 @@ export function useApi() {
     if (!res.ok) { const msg = await readError(res); throw new Error(msg) }
     return res.json()
   }
-  return { me: () => request('/me'), myWallets: () => request('/wallets'), bootstrap: () => request('/bootstrap', { method: 'POST' }) }
+  return {
+    me: () => request('/me'),
+    myWallets: () => request('/wallets'),
+    myTransactions: (limit: number = 50) => request(`/transactions?limit=${limit}`),
+    bootstrap: () => request('/bootstrap', { method: 'POST' }),
+  }
 }
 
 export async function getWalletBalance(token: string, walletId: string) {

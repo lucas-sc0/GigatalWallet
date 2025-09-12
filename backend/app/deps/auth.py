@@ -2,6 +2,8 @@ from fastapi import Depends, HTTPException, status, Header
 from typing import Optional
 from pydantic import BaseModel, EmailStr
 from ..security import verify_jwt
+from ..settings import settings
+import uuid
 from ..db import SessionLocal, set_current_user
 from sqlalchemy.orm import Session
 
@@ -9,6 +11,10 @@ class TokenUser(BaseModel):
     sub: str
     email: Optional[EmailStr] = None
     roles: list[str] = []
+    name: Optional[str] = None
+    given_name: Optional[str] = None
+    family_name: Optional[str] = None
+    preferred_username: Optional[str] = None
 
 def _extract_roles(claims: dict) -> list[str]:
     roles = []
@@ -18,7 +24,15 @@ def _extract_roles(claims: dict) -> list[str]:
     ra = claims.get("resource_access", {})
     for _, v in ra.items():
         roles.extend(v.get("roles", []))
-    return sorted(set(roles))
+    # Normalize to exactly one effective role (exclusive): merchant > admin > customer
+    s = set(roles)
+    if "merchant" in s:
+        return ["merchant"]
+    if "admin" in s:
+        return ["admin"]
+    if "customer" in s:
+        return ["customer"]
+    return []
 
 def get_current_user(authorization: Optional[str] = Header(None)) -> TokenUser:
     if not authorization or not authorization.lower().startswith("bearer "):
@@ -28,7 +42,27 @@ def get_current_user(authorization: Optional[str] = Header(None)) -> TokenUser:
         claims = verify_jwt(token)
     except Exception as e:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token") from e
-    return TokenUser(sub=claims.get("sub"), email=claims.get("email"), roles=_extract_roles(claims))
+    sub = claims.get("sub")
+    if not isinstance(sub, str) or not sub:
+        # Derive a stable UUID from other identifiers if sub is missing
+        ident = (
+            claims.get("sub")
+            or claims.get("sid")
+            or claims.get("preferred_username")
+            or claims.get("email")
+        )
+        if not ident:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token claims: missing sub")
+        sub = str(uuid.uuid5(uuid.NAMESPACE_URL, f"{settings.keycloak_issuer}:{ident}"))
+    return TokenUser(
+        sub=sub,
+        email=claims.get("email"),
+        roles=_extract_roles(claims),
+        name=claims.get("name"),
+        given_name=claims.get("given_name"),
+        family_name=claims.get("family_name"),
+        preferred_username=claims.get("preferred_username"),
+    )
 
 def get_db(user: TokenUser = Depends(get_current_user)) -> Session:
     db = SessionLocal()
@@ -38,3 +72,16 @@ def get_db(user: TokenUser = Depends(get_current_user)) -> Session:
         yield db
     finally:
         db.close()
+
+
+def require_roles(*allowed: str):
+    """FastAPI dependency to require at least one of the given roles."""
+    def _dep(user: TokenUser = Depends(get_current_user)) -> TokenUser:
+        for r in user.roles:
+            if r in allowed:
+                return user
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Insufficient role. Requires one of: {', '.join(allowed)}",
+        )
+    return _dep

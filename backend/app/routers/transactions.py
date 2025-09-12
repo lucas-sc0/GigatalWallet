@@ -4,17 +4,31 @@ from sqlalchemy import text
 from uuid import UUID as UUID_t
 from decimal import Decimal
 
-from ..deps.auth import get_current_user, get_db, TokenUser
+from ..deps.auth import get_current_user, get_db, TokenUser, require_roles
+from .. import schemas
 from ..schemas import SendRequest, SendResponse
 from decimal import Decimal, ROUND_HALF_UP
 
 router = APIRouter()
 
+@router.get("/transactions", response_model=list[schemas.TxnHistoryItem])
+def list_my_transactions(
+    limit: int = 50,
+    db: Session = Depends(get_db),
+    user: TokenUser = Depends(require_roles("customer", "merchant", "admin")),
+):
+    rows = db.execute(
+        text("SELECT * FROM user_txn_history(:uid, :lim)"),
+        {"uid": user.sub, "lim": max(1, min(limit, 200))},
+    ).mappings().all()
+    # RLS may hide the counterparty wallet -> names/emails may be null; that's expected.
+    return [dict(r) for r in rows]
+
 @router.post("/transactions", response_model=SendResponse)
 def create_transaction(
     payload: SendRequest,
     db: Session = Depends(get_db),
-    user: TokenUser = Depends(get_current_user),
+    user: TokenUser = Depends(require_roles("customer")),
 ):
     # Validate currencies of wallets and ownership via queries
     src = db.execute(
