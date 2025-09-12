@@ -19,6 +19,7 @@ class UserStatus(str, enum.Enum):
 class WalletType(str, enum.Enum):
     customer = "customer"
     merchant = "merchant"
+    admin = "admin"
 
 
 class WalletStatus(str, enum.Enum):

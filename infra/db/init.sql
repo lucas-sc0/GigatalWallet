@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS app_user (
 CREATE TABLE IF NOT EXISTS wallet (
   id            UUID PRIMARY KEY,
   owner_user_id UUID REFERENCES app_user(id) ON DELETE CASCADE,
-  type          TEXT CHECK (type IN ('customer','merchant')),
+  type          TEXT CHECK (type IN ('customer','merchant','admin')),
   currency      TEXT DEFAULT 'SGD',
   status        TEXT,
   created_at    TIMESTAMPTZ DEFAULT now()
@@ -480,3 +480,42 @@ END;
 $$;
 
 GRANT EXECUTE ON FUNCTION ensure_user_roles(UUID, TEXT[]) TO app_role;
+
+-- =======================================
+-- Helper: ensure wallet type matches role (idempotent)
+-- =======================================
+CREATE OR REPLACE FUNCTION ensure_wallet_type(p_user_id UUID, p_type TEXT)
+RETURNS VOID
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  v_wallet_id UUID;
+  v_current_type TEXT;
+BEGIN
+  IF p_type NOT IN ('customer','merchant','admin') THEN
+    RETURN;
+  END IF;
+
+  SELECT id, type INTO v_wallet_id, v_current_type
+  FROM wallet
+  WHERE owner_user_id = p_user_id
+  LIMIT 1;
+
+  IF v_wallet_id IS NULL THEN
+    INSERT INTO wallet (owner_user_id, type, currency, status)
+    VALUES (p_user_id, p_type, 'SGD', 'active')
+    RETURNING id INTO v_wallet_id;
+  ELSIF v_current_type <> p_type THEN
+    UPDATE wallet SET type = p_type WHERE id = v_wallet_id;
+  END IF;
+
+  -- Ensure the cash account exists
+  INSERT INTO account (wallet_id, type)
+  SELECT v_wallet_id, 'cash'
+  WHERE NOT EXISTS (
+    SELECT 1 FROM account WHERE wallet_id = v_wallet_id AND type = 'cash'
+  );
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION ensure_wallet_type(UUID, TEXT) TO app_role;
