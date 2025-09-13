@@ -6,6 +6,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy import String, DateTime, ForeignKey, func, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID, CITEXT
 from .database import Base
+from .db_security import EncryptedText
 
 def gen_uuid() -> uuid.UUID:
     return uuid.uuid4()
@@ -28,7 +29,8 @@ class User(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=gen_uuid)
     email: Mapped[str]     = mapped_column(CITEXT, unique=True, nullable=False, index=True)
-    phone: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Example of column-level encryption with pgcrypto: stored encrypted at rest.
+    phone: Mapped[str | None] = mapped_column(EncryptedText(), nullable=True)
     name:  Mapped[str]     = mapped_column(String, nullable=False)
     status: Mapped[str]    = mapped_column(String, default=UserStatus.active.value, nullable=False)
     created_at: Mapped[dt.datetime] = mapped_column(
