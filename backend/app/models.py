@@ -6,36 +6,33 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy import String, DateTime, ForeignKey, func, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID, CITEXT
 from .database import Base
+from .db_security import EncryptedText
 
 def gen_uuid() -> uuid.UUID:
     return uuid.uuid4()
-
 
 class UserStatus(str, enum.Enum):
     active = "active"
     disabled = "disabled"
 
-
 class WalletType(str, enum.Enum):
     customer = "customer"
     merchant = "merchant"
-    admin = "admin"
-
 
 class WalletStatus(str, enum.Enum):
     active = "active"
     frozen = "frozen"
     closed = "closed"
 
-
 class User(Base):
     __tablename__ = "app_user"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=gen_uuid)
-    email: Mapped[str] = mapped_column(CITEXT, unique=True, nullable=False, index=True)
-    phone: Mapped[str | None] = mapped_column(String, nullable=True)
-    name: Mapped[str] = mapped_column(String, nullable=False)
-    status: Mapped[str] = mapped_column(String, default=UserStatus.active.value, nullable=False)
+    email: Mapped[str]     = mapped_column(CITEXT, unique=True, nullable=False, index=True)
+    # Example of column-level encryption with pgcrypto: stored encrypted at rest.
+    phone: Mapped[str | None] = mapped_column(EncryptedText(), nullable=True)
+    name:  Mapped[str]     = mapped_column(String, nullable=False)
+    status: Mapped[str]    = mapped_column(String, default=UserStatus.active.value, nullable=False)
     created_at: Mapped[dt.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -49,26 +46,16 @@ class Wallet(Base):
     __tablename__ = "wallet"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=gen_uuid)
-    owner_user_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("app_user.id", ondelete="CASCADE"), index=True, nullable=False
-    )
-    type: Mapped[str] = mapped_column(String, default=WalletType.customer.value, nullable=False)  # 'customer'|'merchant'
-    currency: Mapped[str] = mapped_column(String, default="SGD", nullable=False)  # 'SGD' for now
-    status: Mapped[str] = mapped_column(String, default=WalletStatus.active.value, nullable=False)
-    created_at: Mapped[dt.datetime] = mapped_column(
+    owner_user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("app_user.id", ondelete="CASCADE"), index=True, nullable=False)
+    type: Mapped[str]     = mapped_column(String, default=WalletType.customer.value, nullable=False)   # 'customer'|'merchant'
+    currency: Mapped[str] = mapped_column(String, default="SGD", nullable=False)                       # 'SGD' for now
+    status: Mapped[str]   = mapped_column(String, default=WalletStatus.active.value, nullable=False)
+    created_at: Mapped[dt.datetime] = mapped_column(   
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
     owner: Mapped[User] = relationship(back_populates="wallets")
 
-    # Optional but useful: a user can only have one wallet per type
+    # Optional but useful: a user can only have one wallet *per type*
     __table_args__ = (
         UniqueConstraint("owner_user_id", "type", name="uq_wallet_owner_type"),
     )
-
-
-"""
-Note: Additional ledger/transaction structures are implemented via SQL functions
-and migrations in the infra directory. ORM mappings for those are not required
-for current API usage and are intentionally omitted here to keep alignment with
-Alembic migrations that currently create only app_user and wallet tables.
-"""

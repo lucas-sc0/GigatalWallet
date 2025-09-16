@@ -1,7 +1,10 @@
 # Dependency scanning: pip-audit (deps.yml)
 name: Dependency Scan - pip-audit
 
-on: [push, pull_request]
+on:
+  workflow_call:
+    inputs: {}
+    secrets: {}
 
 jobs:
   pip_audit:

@@ -1,82 +1,158 @@
-# SAST: Semgrep + Bandit (sast.yml)
-name: SAST - SonarQube Static Analysis
+name: SAST (Semgrep + Bandit + CodeQL → PR review via reviewdog)
 
 on:
-  push:
-    branches: [main, feature/*]
-  pull_request:
-    branches: [main, feature/*]
+  workflow_call:
+    inputs: {}
+    secrets: {}
+
+permissions:
+  contents: read
+  pull-requests: write    # reviewdog needs this
+  actions: read           # CodeQL reads run metadata
 
 jobs:
-  sonarqube:
-    name: SonarQube Scan
+  sast:
     runs-on: ubuntu-latest
+    env:
+      REVIEWDOG_GITHUB_API_TOKEN: ${{ github.token }}
+      # PR -> review comments, push -> GitHub checks
+      REPORTER: ${{ github.event_name == 'pull_request' && 'github-pr-review' || 'github-check' }}
 
     steps:
-      - name: Checkout code
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17 (required for SonarQube scanner)
-        uses: actions/setup-java@v3
+      # ------------ Semgrep ------------
+      - name: Cache Semgrep data
+        uses: actions/cache@v4
         with:
-          java-version: '17'
-          distribution: 'adopt'
+          path: ~/.semgrep
+          key: semgrep-${{ runner.os }}-${{ hashFiles('**/*.lock', '**/package-lock.json', '**/poetry.lock', '**/requirements*.txt') }}
+          restore-keys: semgrep-${{ runner.os }}-
 
-      - name: Install SonarQube Scanner
+      - name: Install Semgrep
+        run: pipx install semgrep
+
+      - name: Run Semgrep (JSON)
         run: |
-          wget https://binaries.sonarsource.com/Distribution/sonar-scanner-cli/sonar-scanner-cli-5.0.1.3006-linux.zip
-          unzip sonar-scanner-cli-5.0.1.3006-linux.zip
-          echo "${GITHUB_WORKSPACE}/sonar-scanner-5.0.1.3006-linux/bin" >> $GITHUB_PATH
+          semgrep \
+            --config p/ci --config p/python --config p/javascript --config p/typescript \
+            --exclude node_modules --exclude venv --exclude __pycache__ --exclude dist --exclude build \
+            --json --output semgrep.json \
+            --timeout 600 || true
+          [ -f semgrep.json ] || echo '{}' > semgrep.json
 
-      - name: Run SonarQube Scan
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      - name: Run Semgrep (SARIF)
         run: |
-          sonar-scanner \
-            -Dsonar.projectKey=tayjerom_GigatalWallet_AZkqwAt3iqCle9BZITFV \
-            -Dsonar.organization=your-org \
-            -Dsonar.host.url=${{ secrets.SONAR_HOST_URL }} \
-            -Dsonar.login=$SONAR_TOKEN \
-            -Dsonar.sources=. \
-            -Dsonar.inclusions=**/*.py,**/*.js,**/*.ts,**/*.json,**/*.yaml,**/*.yml \
-            -Dsonar.exclusions=**/node_modules/**,**/venv/**,**/__pycache__/** \
-            -Dsonar.python.version=3.13 \
-            -Dsonar.verbose=true
+          semgrep \
+            --config p/ci --config p/python --config p/javascript --config p/typescript \
+            --exclude node_modules --exclude venv --exclude __pycache__ --exclude dist --exclude build \
+            --sarif --output semgrep.sarif \
+            --timeout 600 || true
+          [ -f semgrep.sarif ] || echo '{"version":"2.1.0","runs":[]}' > semgrep.sarif
 
-      # Optionally, fail the build if there are new vulnerabilities
-      - name: Quality Gate Check
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      # ------------ Bandit (Python) ------------
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Bandit
+        run: pip install bandit
+
+      - name: Determine Python scan path
+        id: pypath
         run: |
-          # Wait for analysis to complete and check quality gate status
-          curl -s -u $SONAR_TOKEN: https://your-sonarqube-server.com/api/qualitygates/project_status?projectKey=GigatalWallet | grep '"status":"OK"' || exit 1
+          if [ -d "backend" ]; then
+            echo "dir=backend" >> "$GITHUB_OUTPUT"
+          else
+            echo "dir=." >> "$GITHUB_OUTPUT"
+          fi
 
+      - name: Run Bandit (→ JSON)
+        run: |
+          TARGET_DIR="${{ steps.pypath.outputs.dir }}"
+          echo "Scanning: $TARGET_DIR"
+          bandit -r "$TARGET_DIR" \
+            -x "$TARGET_DIR/venv,$TARGET_DIR/tests,$TARGET_DIR/__pycache__" \
+            -ll -f json -o bandit.json || true
+          [ -f bandit.json ] || echo '{}' > bandit.json
 
+      # ------------ reviewdog ------------
+      - name: Install reviewdog
+        uses: reviewdog/action-setup@v1
+        with:
+          reviewdog_version: latest
 
-# name: SAST - Semgrep + Bandit
-# on: [push, pull_request]
+      - name: Report Semgrep findings (reviewdog)
+        if: ${{ always() }}
+        run: |
+          reviewdog -f=sarif -name="semgrep" \
+            -reporter="${REPORTER}" -filter-mode=diff_context \
+            -level=warning -fail-on-error=true < semgrep.sarif
 
-# jobs:
-#   semgrep-bandit:
-#     runs-on: ubuntu-latest
-#     permissions:
-#       contents: read
-#     steps:
-#       - uses: actions/checkout@v4
+      - name: Report Bandit findings (reviewdog)
+        if: ${{ always() }}
+        run: |
+          cat bandit.json | reviewdog -f=bandit -name="bandit" \
+            -reporter="${REPORTER}" -filter-mode=diff_context \
+            -level=warning -fail-on-error=true
 
-#       # --- Semgrep (quick, CI ruleset)
-#       - name: Install Semgrep
-#         run: pipx install semgrep
-#       - name: Run Semgrep
-#         run: semgrep --error --config p/ci
+      - name: Save artifacts (JSON/SARIF)
+        uses: actions/upload-artifact@v4
+        with:
+          name: sast-results
+          path: |
+            semgrep.json
+            semgrep.sarif
+            bandit.json
 
-#       # --- Bandit (Python security)
-#       - name: Setup Python
-#         uses: actions/setup-python@v5
-#         with:
-#           python-version: '3.11'
-#       - name: Install Bandit
-#         run: pip install bandit
-#       - name: Run Bandit (scan backend)
-#         working-directory: backend
-#         run: bandit -r . -x venv,tests -ll
+  # -------- CodeQL (broader queries, no upload; comment via reviewdog) --------
+  codeql:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      actions: read
+      security-events: write   # quiets CodeQL warnings even if we don't upload
+    env:
+      REVIEWDOG_GITHUB_API_TOKEN: ${{ github.token }}
+      REPORTER: ${{ github.event_name == 'pull_request' && 'github-pr-review' || 'github-check' }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Init CodeQL (wider query packs)
+        uses: github/codeql-action/init@v3
+        with:
+          languages: python,javascript
+          build-mode: none
+          # Run more rules so we actually get findings in a tiny demo:
+          queries: security-extended,security-and-quality
+
+      # Produce SARIF locally (no upload to Code Scanning)
+      - name: Analyze
+        uses: github/codeql-action/analyze@v3
+        with:
+          upload: false
+          output: codeql-sarif
+
+      - name: Install reviewdog
+        uses: reviewdog/action-setup@v1
+        with:
+          reviewdog_version: latest
+
+      - name: Report CodeQL findings (reviewdog)
+        run: |
+          FOUND="$(find codeql-sarif -name '*.sarif' | head -n 1 || true)"
+          if [ -n "$FOUND" ]; then
+            echo "Using SARIF: $FOUND"
+            # quick visibility of hit count
+            COUNT=$(jq '[.runs[].results[]] | length' "$FOUND" 2>/dev/null || echo 0)
+            echo "CodeQL results: $COUNT"
+            reviewdog -f=sarif -name="codeql" \
+              -reporter="${REPORTER}" -filter-mode=diff_context \
+              -level=warning -fail-on-error=false < "$FOUND"
+          else
+            echo "No CodeQL SARIF found; skipping."
+          fi

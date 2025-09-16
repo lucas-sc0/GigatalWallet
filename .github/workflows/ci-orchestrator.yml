@@ -1,0 +1,44 @@
+# Unified CI Orchestrator: runs all checks in sequence and fails fast on errors
+name: "CI - Orchestrated Security & Tests"
+
+on:
+  push:
+    branches: [ main, feature/** ]
+  pull_request:
+    branches: [ main, feature/** ]
+  workflow_dispatch: {}
+
+# Prevent concurrent runs of the same ref (avoid overlapping sequences)
+concurrency:
+  group: ci-orchestrator-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # 1) Secrets first – cheap & immediate fail if secrets are committed
+  secrets:
+    uses: ./.github/workflows/secrets.yml
+
+  # 2) SAST next – static analysis without building/running code
+  sast:
+    needs: [secrets]
+    uses: ./.github/workflows/sast.yml
+
+  # 3) Dependency scan – makes sense before running tests to catch known vulns
+  deps:
+    needs: [sast]
+    uses: ./.github/workflows/deps.yml
+
+  # 4) Backend tests – spins up DB service, runs pytest
+  backend:
+    needs: [deps]
+    uses: ./.github/workflows/test-backend.yml
+
+  # 5) Frontend tests – Playwright (after backend ok)
+  frontend:
+    needs: [backend]
+    uses: ./.github/workflows/test-frontend.yml
+
+  # 6) DAST – OWASP ZAP baseline after app passes unit/integration tests
+  dast:
+    needs: [frontend]
+    uses: ./.github/workflows/dast.yml

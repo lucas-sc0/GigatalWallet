@@ -1,0 +1,60 @@
+﻿{
+    "migration":  {
+                      "headRevision":  "0003_encrypt_phone_column"
+                  },
+    "seed":  {
+                 "user1Exists":  true,
+                 "user2Exists":  true,
+                 "walletsUser1":  "1",
+                 "walletsUser2":  "1"
+             },
+    "rls":  {
+                "forcedRls":  "t",
+                "walletOwner":  "admin",
+                "currentUser":  "app_runner",
+                "relrowsecurity":  "t",
+                "user1Visible":  "1",
+                "expectedUser1":  "1",
+                "forced":  false,
+                "user2Visible":  "1",
+                "policyCount":  "1",
+                "expectedUser2":  "1",
+                "noContextVisible":  "0"
+            },
+    "encryption":  {
+                       "samplePhoneBytes":  "11"
+                   },
+    "doubleEntry":  {
+                        "balancedAccepted":  true,
+                        "imbalanceRejected":  [
+                                                  "              set_config              ",
+                                                  "--------------------------------------",
+                                                  " 00000000-0000-0000-0000-000000000001",
+                                                  "(1 row)",
+                                                  "",
+                                                  1
+                                              ]
+                    },
+    "summary":  {
+                    "allPassed":  true,
+                    "totalWallets":  "0",
+                    "encryptionActive":  true,
+                    "pgcrypto":  false,
+                    "totalUsers":  "4",
+                    "totalLedgerEntries":  "14"
+                },
+    "meta":  {
+                 "options":  {
+                                 "skipDoubleEntry":  false,
+                                 "skipSeed":  false
+                             },
+                 "started":  "2025-09-11T03:24:09.5487071+08:00",
+                 "dbUrl":  "postgresql://app_runner:runner123@localhost:5432/gigatal_db",
+                 "db":  "gigatal_db",
+                 "finished":  "2025-09-11T03:24:14.8839604+08:00",
+                 "host":  "localhost"
+             },
+    "failures":  [
+
+                 ]
+}

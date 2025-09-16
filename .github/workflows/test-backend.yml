@@ -2,13 +2,9 @@
 name: Tests - Backend (Pytest)
 
 on:
-  push:
-    paths:
-      - 'backend/**'
-      - '.github/workflows/test-backend.yml'
-  pull_request:
-    paths:
-      - 'backend/**'
+  workflow_call:
+    inputs: {}
+    secrets: {}
 
 jobs:
   pytest:

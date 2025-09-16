@@ -1,4 +1,4 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Depends
 from fastapi.middleware.cors import CORSMiddleware
 
 # Routers (keep demos/bank/anonymize temporarily for testing)
@@ -9,12 +9,15 @@ from .routers import merchant as merchant_router
 
 # security middleware
 from .middleware.security import SecurityHeadersMiddleware
+from .dependencies import rls_context_dependency
 
 
-app = FastAPI(title="Digital Wallet API")
+app = FastAPI(title="Digital Wallet API", dependencies=[Depends(rls_context_dependency)])
 
 # Add security headers middleware early so all responses include headers
 app.add_middleware(SecurityHeadersMiddleware)
+
+# RLS context dependency is applied globally above
 
 # Allow frontend (React dev server)
 origins = [
