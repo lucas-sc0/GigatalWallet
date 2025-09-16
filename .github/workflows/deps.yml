@@ -6,6 +6,9 @@ on:
     inputs: {}
     secrets: {}
 
+permissions:
+  contents: read
+
 jobs:
   pip_audit:
     runs-on: ubuntu-latest

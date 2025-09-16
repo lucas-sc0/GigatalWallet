@@ -5,18 +5,13 @@ on:
     inputs: {}
     secrets: {}
 
+# Minimize required permissions to work under restrictive org settings
 permissions:
   contents: read
-  pull-requests: write    # reviewdog needs this
-  actions: read           # CodeQL reads run metadata
 
 jobs:
   sast:
     runs-on: ubuntu-latest
-    env:
-      REVIEWDOG_GITHUB_API_TOKEN: ${{ github.token }}
-      # PR -> review comments, push -> GitHub checks
-      REPORTER: ${{ github.event_name == 'pull_request' && 'github-pr-review' || 'github-check' }}
 
     steps:
       - name: Checkout
@@ -86,6 +81,9 @@ jobs:
 
       - name: Report Semgrep findings (reviewdog)
         if: ${{ always() }}
+        env:
+          REVIEWDOG_GITHUB_API_TOKEN: ${{ github.token }}
+          REPORTER: github-check
         run: |
           reviewdog -f=sarif -name="semgrep" \
             -reporter="${REPORTER}" -filter-mode=diff_context \
@@ -93,6 +91,9 @@ jobs:
 
       - name: Report Bandit findings (reviewdog)
         if: ${{ always() }}
+        env:
+          REVIEWDOG_GITHUB_API_TOKEN: ${{ github.token }}
+          REPORTER: github-check
         run: |
           cat bandit.json | reviewdog -f=bandit -name="bandit" \
             -reporter="${REPORTER}" -filter-mode=diff_context \
@@ -112,12 +113,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      pull-requests: write
-      actions: read
-      security-events: write   # quiets CodeQL warnings even if we don't upload
-    env:
-      REVIEWDOG_GITHUB_API_TOKEN: ${{ github.token }}
-      REPORTER: ${{ github.event_name == 'pull_request' && 'github-pr-review' || 'github-check' }}
 
     steps:
       - uses: actions/checkout@v4
@@ -143,6 +138,9 @@ jobs:
           reviewdog_version: latest
 
       - name: Report CodeQL findings (reviewdog)
+        env:
+          REVIEWDOG_GITHUB_API_TOKEN: ${{ github.token }}
+          REPORTER: github-check
         run: |
           FOUND="$(find codeql-sarif -name '*.sarif' | head -n 1 || true)"
           if [ -n "$FOUND" ]; then

@@ -3,10 +3,18 @@ name: "CI - Orchestrated Security & Tests"
 
 on:
   push:
-    branches: [ main, feature/** ]
+    branches:
+      - main
+      - feature/**
   pull_request:
-    branches: [ main, feature/** ]
-  workflow_dispatch: {}
+    branches:
+      - main
+      - feature/**
+  workflow_dispatch:
+
+# Minimal permissions; reusable workflows inherit these
+permissions:
+  contents: read
 
 # Prevent concurrent runs of the same ref (avoid overlapping sequences)
 concurrency:
@@ -17,28 +25,34 @@ jobs:
   # 1) Secrets first – cheap & immediate fail if secrets are committed
   secrets:
     uses: ./.github/workflows/secrets.yml
+    secrets: inherit
 
   # 2) SAST next – static analysis without building/running code
   sast:
     needs: [secrets]
     uses: ./.github/workflows/sast.yml
+    secrets: inherit
 
   # 3) Dependency scan – makes sense before running tests to catch known vulns
   deps:
     needs: [sast]
     uses: ./.github/workflows/deps.yml
+    secrets: inherit
 
   # 4) Backend tests – spins up DB service, runs pytest
   backend:
     needs: [deps]
     uses: ./.github/workflows/test-backend.yml
+    secrets: inherit
 
   # 5) Frontend tests – Playwright (after backend ok)
   frontend:
     needs: [backend]
     uses: ./.github/workflows/test-frontend.yml
+    secrets: inherit
 
   # 6) DAST – OWASP ZAP baseline after app passes unit/integration tests
   dast:
     needs: [frontend]
     uses: ./.github/workflows/dast.yml
+    secrets: inherit
