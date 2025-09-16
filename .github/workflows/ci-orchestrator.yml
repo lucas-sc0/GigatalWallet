@@ -8,6 +8,10 @@ on:
     branches: [ main, feature/** ]
   workflow_dispatch: {}
 
+# Grant permissions needed by reusable workflows (reviewdog/PR comments, CodeQL SARIF handling)
+permissions:
+  contents: read
+
 # Prevent concurrent runs of the same ref (avoid overlapping sequences)
 concurrency:
   group: ci-orchestrator-${{ github.ref }}
@@ -16,7 +20,10 @@ concurrency:
 jobs:
   # 1) Secrets first – cheap & immediate fail if secrets are committed
   secrets:
-    uses: ./.github/workflows/secrets.yml
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run secrets check
+        uses: ./.github/workflows/secrets.yml
 
   # 2) SAST next – static analysis without building/running code
   sast:

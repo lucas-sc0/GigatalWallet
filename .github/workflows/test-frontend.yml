@@ -4,6 +4,9 @@ on:
   workflow_call:
     inputs: {}
     secrets: {}
+
+permissions:
+  contents: read
 jobs:
   test:
     timeout-minutes: 60
