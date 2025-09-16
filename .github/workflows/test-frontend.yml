@@ -1,6 +1,9 @@
 # Frontend sanity/UI: Playwright
 name: Tests - Frontend (Playwright)
-on: [push, pull_request, workflow_dispatch]
+on:
+  workflow_call:
+    inputs: {}
+    secrets: {}
 jobs:
   test:
     timeout-minutes: 60

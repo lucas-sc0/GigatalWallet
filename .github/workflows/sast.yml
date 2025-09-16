@@ -1,11 +1,9 @@
 name: SAST (Semgrep + Bandit + CodeQL → PR review via reviewdog)
 
 on:
-  push:
-    branches: [main, feature/**]
-  pull_request:
-    branches: [main, feature/**]
-  workflow_dispatch: {}
+  workflow_call:
+    inputs: {}
+    secrets: {}
 
 permissions:
   contents: read

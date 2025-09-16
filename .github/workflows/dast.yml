@@ -1,7 +1,10 @@
 # DAST: OWASP ZAP
 name: DAST - ZAP Baseline
 
-on: [push, pull_request]
+on:
+  workflow_call:
+    inputs: {}
+    secrets: {}
 
 jobs:
   zap:

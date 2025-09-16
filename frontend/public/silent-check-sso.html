@@ -1,0 +1,10 @@
+<!doctype html>
+<html>
+  <head><meta charset="utf-8"><title>Silent SSO</title></head>
+  <body>
+    <script>
+      // required by keycloak-js to complete silent sso in an iframe
+      parent.postMessage(location.href, location.origin);
+    </script>
+  </body>
+</html>

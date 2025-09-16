@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { health } from "./api.js";
+import './App.css'
 
 export default function App() {
   const [status, setStatus] = useState("unknown");

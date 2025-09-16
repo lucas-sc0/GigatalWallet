@@ -1,0 +1,88 @@
+{
+  "realm": "wallet-realm",
+  "displayName": "Welcome to Digital Wallet",
+  "enabled": true,
+
+  "registrationAllowed": true,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": true,
+  "verifyEmail": false,
+  "rememberMe": true,
+
+  "defaultRole": {
+    "name": "default-roles-wallet-realm",
+    "description": "Default roles for new users of wallet-realm",
+    "composite": true,
+    "clientRole": false,
+    "containerId": "wallet-realm"
+  },
+
+  "clients": [
+    {
+      "clientId": "wallet-frontend",
+      "publicClient": true,
+      "redirectUris": [
+        "http://localhost:*"
+      ],
+      "webOrigins": [
+        "*"
+      ],
+      "defaultClientScopes": [
+        "web-origins",
+        "roles",
+        "profile",
+        "email"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      }
+    },
+    {
+      "clientId": "wallet-backend",
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "backend-secret",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "*"
+      ],
+      "webOrigins": [
+        "*"
+      ],
+      "defaultClientScopes": [
+        "web-origins",
+        "roles",
+        "profile",
+        "email"
+      ]
+    }
+  ],
+  "roles": {
+    "realm": [
+      {
+        "name": "default-roles-wallet-realm",
+        "description": "Assigned to all new users; includes 'customer'",
+        "composite": true,
+        "clientRole": false,
+        "containerId": "wallet-realm",
+        "composites": {
+          "realm": ["customer"],
+          "client": {}
+        }
+      },
+      {
+        "name": "customer"
+      },
+      {
+        "name": "merchant"
+      },
+      {
+        "name": "admin"
+      }
+    ]
+  }
+}
