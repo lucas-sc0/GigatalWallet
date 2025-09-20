@@ -1,3 +1,4 @@
+from sqlalchemy.exc import SQLAlchemyError
 from html import escape
 from decimal import Decimal, ROUND_HALF_UP
 from uuid import UUID as UUID_t
@@ -56,8 +57,11 @@ def create_transaction(
             {"id": from_wallet_id},
         ).mappings().first()
     else:
-        unsafe_src_sql = f"SELECT id, owner_user_id, currency FROM wallet WHERE id = '{from_wallet_id}'"
-        src = db.execute(text(unsafe_src_sql)).mappings().first()
+        unsafe_src_sql = f"SELECT id, owner_user_id, currency FROM wallet WHERE id::text = '{from_wallet_id}'"
+        try:
+            src = db.execute(text(unsafe_src_sql)).mappings().first()
+        except SQLAlchemyError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     if not src or str(src["owner_user_id"]) != str(UUID_t(user.sub)):
         raise HTTPException(status_code=404, detail="Source wallet not found")
@@ -68,16 +72,20 @@ def create_transaction(
             {"id": to_wallet_id},
         ).mappings().first()
     else:
-        unsafe_dst_sql = f"SELECT id, currency FROM wallet WHERE id = '{to_wallet_id}'"
-        dst = db.execute(text(unsafe_dst_sql)).mappings().first()
+        unsafe_dst_sql = f"SELECT id, currency FROM wallet WHERE id::text = '{to_wallet_id}'"
+        try:
+            dst = db.execute(text(unsafe_dst_sql)).mappings().first()
+        except SQLAlchemyError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     if not dst:
         raise HTTPException(status_code=404, detail="Destination wallet not found")
 
     resolved_dst_id = str(dst["id"])
 
-    if src["currency"] != payload.currency or dst["currency"] != payload.currency:
-        raise HTTPException(status_code=400, detail="Currency mismatch")
+    if secure_mode:
+        if src["currency"] != payload.currency or dst["currency"] != payload.currency:
+            raise HTTPException(status_code=400, detail="Currency mismatch")
 
     amount = Decimal(str(payload.amount)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     amount_cents = int((amount * 100).to_integral_value(rounding=ROUND_HALF_UP))
@@ -120,4 +128,6 @@ def create_transaction(
         "to_wallet_balance": Decimal(to_cents) / Decimal(100),
         "memo_html": memo_html,
     }
+
+
 

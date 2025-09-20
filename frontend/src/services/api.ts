@@ -15,14 +15,15 @@ export function useApi() {
   return useMemo(() => {
     async function readError(res: Response) {
       const ct = res.headers.get('content-type') || ''
-      try {
-        if (ct.includes('application/json')) {
-          const j = await res.json() as any
-          if (j && typeof j.detail === 'string') return j.detail
-          return JSON.stringify(j)
-        }
-      } catch {}
-      return await res.text()
+      const raw = await res.text()
+      if (raw && ct.includes('application/json')) {
+        try {
+          const parsed = JSON.parse(raw)
+          const detail = typeof parsed?.detail === 'string' ? parsed.detail : JSON.stringify(parsed)
+          return detail
+        } catch {}
+      }
+      return raw || res.statusText || `HTTP ${res.status}`
     }
 
     async function request(path: string, init?: RequestInit) {
@@ -71,14 +72,17 @@ export async function postSend(
   })
   if (!r.ok) {
     const ct = r.headers.get('content-type') || ''
-    try {
-      if (ct.includes('application/json')) {
-        const j = await r.json() as any
-        const msg: string = typeof j?.detail === 'string' ? j.detail : JSON.stringify(j)
+    const raw = await r.text()
+    if (raw && ct.includes('application/json')) {
+      try {
+        const parsed = JSON.parse(raw)
+        const msg: string = typeof parsed?.detail === 'string' ? parsed.detail : JSON.stringify(parsed)
         throw new Error(msg)
+      } catch (err) {
+        if (err instanceof Error) throw err
       }
-    } catch {}
-    throw new Error(await r.text())
+    }
+    throw new Error(raw || r.statusText || `HTTP ${r.status}`)
   }
   return r.json() as Promise<{ tx_id: string; from_wallet_balance: string; to_wallet_balance: string; memo_html?: string | null }>
 }
