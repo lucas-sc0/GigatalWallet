@@ -57,7 +57,7 @@ def create_transaction(
         ).mappings().first()
     else:
         unsafe_src_sql = f"SELECT id, owner_user_id, currency FROM wallet WHERE id = '{from_wallet_id}'"
-        src = db.execute(unsafe_src_sql).mappings().first()
+        src = db.execute(text(unsafe_src_sql)).mappings().first()
 
     if not src or str(src["owner_user_id"]) != str(UUID_t(user.sub)):
         raise HTTPException(status_code=404, detail="Source wallet not found")
@@ -69,7 +69,7 @@ def create_transaction(
         ).mappings().first()
     else:
         unsafe_dst_sql = f"SELECT id, currency FROM wallet WHERE id = '{to_wallet_id}'"
-        dst = db.execute(unsafe_dst_sql).mappings().first()
+        dst = db.execute(text(unsafe_dst_sql)).mappings().first()
 
     if not dst:
         raise HTTPException(status_code=404, detail="Destination wallet not found")
@@ -120,3 +120,4 @@ def create_transaction(
         "to_wallet_balance": Decimal(to_cents) / Decimal(100),
         "memo_html": memo_html,
     }
+
