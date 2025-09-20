@@ -16,8 +16,8 @@ class WalletOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 class TxnCreate(BaseModel):
-    src_wallet_id: str
-    dst_wallet_id: str
+    src_wallet_id: UUID
+    dst_wallet_id: UUID
     amount_cents: int = Field(gt=0)
 
 class TxnOut(BaseModel):
@@ -30,8 +30,8 @@ class BalanceOut(BaseModel):
     balance: Decimal
 
 class SendRequest(BaseModel):
-    from_wallet_id: UUID
-    to_wallet_id: UUID
+    from_wallet_id: str
+    to_wallet_id: str
     amount: condecimal(gt=Decimal("0"), max_digits=18, decimal_places=2)
     currency: str
     memo: Optional[str] = None
@@ -40,6 +40,7 @@ class SendResponse(BaseModel):
     tx_id: UUID
     from_wallet_balance: Decimal
     to_wallet_balance: Decimal
+    memo_html: Optional[str] = None
 
 
 class TxnHistoryItem(BaseModel):

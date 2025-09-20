@@ -1,3 +1,4 @@
+import logging
 from fastapi import Depends, HTTPException, status, Header
 from typing import Optional
 from pydantic import BaseModel, EmailStr
@@ -7,6 +8,8 @@ import uuid
 from ..db import SessionLocal, set_current_user
 from sqlalchemy.orm import Session
 
+logger = logging.getLogger(__name__)
+
 class TokenUser(BaseModel):
     sub: str
     email: Optional[EmailStr] = None
@@ -15,6 +18,7 @@ class TokenUser(BaseModel):
     given_name: Optional[str] = None
     family_name: Optional[str] = None
     preferred_username: Optional[str] = None
+
 
 def _extract_roles(claims: dict) -> list[str]:
     roles = []
@@ -34,6 +38,7 @@ def _extract_roles(claims: dict) -> list[str]:
         return ["customer"]
     return []
 
+
 def get_current_user(authorization: Optional[str] = Header(None)) -> TokenUser:
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing or invalid Authorization header")
@@ -41,6 +46,7 @@ def get_current_user(authorization: Optional[str] = Header(None)) -> TokenUser:
     try:
         claims = verify_jwt(token)
     except Exception as e:
+        logger.warning("Token verification failed: %s", e)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token") from e
     sub = claims.get("sub")
     if not isinstance(sub, str) or not sub:
@@ -63,6 +69,7 @@ def get_current_user(authorization: Optional[str] = Header(None)) -> TokenUser:
         family_name=claims.get("family_name"),
         preferred_username=claims.get("preferred_username"),
     )
+
 
 def get_db(user: TokenUser = Depends(get_current_user)) -> Session:
     db = SessionLocal()
