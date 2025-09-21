@@ -1,36 +1,51 @@
+import { useMemo } from 'react'
 import { useAuth } from './AuthProvider'
 import { APP_CFG } from '../lib/config'
+
+export type SecurityModeStatus = {
+  enabled: boolean
+  updated_at: string
+  updated_by?: string | null
+}
 
 export function useApi() {
   const { token, refreshToken } = useAuth()
   const base = APP_CFG.BACKEND_URL
-  async function readError(res: Response) {
-    const ct = res.headers.get('content-type') || ''
-    try {
-      if (ct.includes('application/json')) {
-        const j = await res.json() as any
-        if (j && typeof j.detail === 'string') return j.detail
-        return JSON.stringify(j)
+
+  return useMemo(() => {
+    async function readError(res: Response) {
+      const ct = res.headers.get('content-type') || ''
+      const raw = await res.text()
+      if (raw && ct.includes('application/json')) {
+        try {
+          const parsed = JSON.parse(raw)
+          const detail = typeof parsed?.detail === 'string' ? parsed.detail : JSON.stringify(parsed)
+          return detail
+        } catch {}
       }
-    } catch {}
-    return await res.text()
-  }
-  async function request(path: string, init?: RequestInit) {
-    const t = token || await refreshToken()
-    const res = await fetch(`${base}${path}`, {
-      ...(init || {}),
-      headers: { 'Content-Type': 'application/json', ...(init?.headers || {}), ...(t ? { Authorization: `Bearer ${t}` } : {}) },
-      credentials: 'include',
-    })
-    if (!res.ok) { const msg = await readError(res); throw new Error(msg) }
-    return res.json()
-  }
-  return {
-    me: () => request('/me'),
-    myWallets: () => request('/wallets'),
-    myTransactions: (limit: number = 50) => request(`/transactions?limit=${limit}`),
-    bootstrap: () => request('/bootstrap', { method: 'POST' }),
-  }
+      return raw || res.statusText || `HTTP ${res.status}`
+    }
+
+    async function request(path: string, init?: RequestInit) {
+      const t = token || await refreshToken()
+      const res = await fetch(`${base}${path}`, {
+        ...(init || {}),
+        headers: { 'Content-Type': 'application/json', ...(init?.headers || {}), ...(t ? { Authorization: `Bearer ${t}` } : {}) },
+        credentials: 'include',
+      })
+      if (!res.ok) { const msg = await readError(res); throw new Error(msg) }
+      return res.json()
+    }
+
+    return {
+      me: () => request('/me'),
+      myWallets: () => request('/wallets'),
+      myTransactions: (limit: number = 50) => request(`/transactions?limit=${limit}`),
+      bootstrap: () => request('/bootstrap', { method: 'POST' }),
+      securityMode: () => request('/security-mode') as Promise<SecurityModeStatus>,
+      setSecurityMode: (enabled: boolean) => request('/security-mode', { method: 'PUT', body: JSON.stringify({ enabled }) }) as Promise<SecurityModeStatus>,
+    }
+  }, [base, refreshToken, token])
 }
 
 export async function getWalletBalance(token: string, walletId: string) {
@@ -57,14 +72,17 @@ export async function postSend(
   })
   if (!r.ok) {
     const ct = r.headers.get('content-type') || ''
-    try {
-      if (ct.includes('application/json')) {
-        const j = await r.json() as any
-        const msg: string = typeof j?.detail === 'string' ? j.detail : JSON.stringify(j)
+    const raw = await r.text()
+    if (raw && ct.includes('application/json')) {
+      try {
+        const parsed = JSON.parse(raw)
+        const msg: string = typeof parsed?.detail === 'string' ? parsed.detail : JSON.stringify(parsed)
         throw new Error(msg)
+      } catch (err) {
+        if (err instanceof Error) throw err
       }
-    } catch {}
-    throw new Error(await r.text())
+    }
+    throw new Error(raw || r.statusText || `HTTP ${r.status}`)
   }
-  return r.json() as Promise<{ tx_id: string; from_wallet_balance: string; to_wallet_balance: string }>
+  return r.json() as Promise<{ tx_id: string; from_wallet_balance: string; to_wallet_balance: string; memo_html?: string | null }>
 }

@@ -36,7 +36,7 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://wallet:walletpass@postgres:5432/walletdb
       KEYCLOAK_ISSUER: http://keycloak:8080/realms/wallet-realm
-      KEYCLOAK_AUDIENCE: account
+      KEYCLOAK_AUDIENCE: "account,wallet-frontend"
     depends_on:
       postgres:
         condition: service_healthy
