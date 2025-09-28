@@ -21,22 +21,21 @@ class TokenUser(BaseModel):
 
 
 def _extract_roles(claims: dict) -> list[str]:
-    roles = []
+    roles: set[str] = set()
     # realm_access.roles or resource_access.<client>.roles
     realm = claims.get("realm_access", {}).get("roles", [])
-    roles.extend(realm)
-    ra = claims.get("resource_access", {})
-    for _, v in ra.items():
-        roles.extend(v.get("roles", []))
-    # Normalize to exactly one effective role (exclusive): merchant > admin > customer
-    s = set(roles)
-    if "merchant" in s:
-        return ["merchant"]
-    if "admin" in s:
-        return ["admin"]
-    if "customer" in s:
-        return ["customer"]
-    return []
+    roles.update(realm or [])
+    resource_access = claims.get("resource_access", {})
+    for v in resource_access.values():
+        roles.update(v.get("roles", []) or [])
+
+    # Normalize to recognized application roles while preserving a predictable priority
+    priority = ("regulator", "admin", "merchant", "customer")
+    normalized = [role for role in priority if role in roles]
+
+    # Include any additional roles Keycloak might issue without blocking access decisions
+    extras = sorted(r for r in roles if r not in normalized)
+    return normalized + extras
 
 
 def get_current_user(authorization: Optional[str] = Header(None)) -> TokenUser:

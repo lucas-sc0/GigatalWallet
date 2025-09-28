@@ -2,14 +2,12 @@
   "realm": "wallet-realm",
   "displayName": "Welcome to Digital Wallet",
   "enabled": true,
-
   "registrationAllowed": true,
   "loginWithEmailAllowed": true,
   "duplicateEmailsAllowed": false,
   "resetPasswordAllowed": true,
   "verifyEmail": false,
   "rememberMe": true,
-
   "defaultRole": {
     "name": "default-roles-wallet-realm",
     "description": "Default roles for new users of wallet-realm",
@@ -17,7 +15,6 @@
     "clientRole": false,
     "containerId": "wallet-realm"
   },
-
   "clients": [
     {
       "clientId": "wallet-frontend",
@@ -70,7 +67,9 @@
         "clientRole": false,
         "containerId": "wallet-realm",
         "composites": {
-          "realm": ["customer"],
+          "realm": [
+            "customer"
+          ],
           "client": {}
         }
       },
@@ -82,6 +81,10 @@
       },
       {
         "name": "admin"
+      },
+      {
+        "name": "regulator",
+        "description": "Regulator role with full oversight access"
       }
     ]
   }

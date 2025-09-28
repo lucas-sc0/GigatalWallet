@@ -41,10 +41,15 @@ Create an admin
 - Admin Console → Users → Add user → Credentials set (Temp password OFF).
 - Role mapping → Assign role → Filter by realm roles → select realm role `admin` → Assign.
 
+Create a regulator
+- Admin Console -> Users -> Add user -> Credentials set (Temp password OFF).
+- Role mapping -> Assign role -> Filter by realm roles -> select realm role `regulator` -> Assign.
+
+
 Notes on roles and UI
-- The application uses exactly one effective role per session with priority: `admin` > `merchant` > `customer`.
-- If a user has multiple roles (e.g., `customer` via defaults plus `merchant`), the app treats them exclusively by that priority.
-- On first visit to the Wallets tab, the backend aligns the wallet type to the effective role and credits a one-time SGD 100 initial top-up if the wallet is new.
+ - The application recognises realm roles in priority order: `regulator` > `admin` > `merchant` > `customer`, but retains all granted roles for access checks.
+ - Security mode toggling remains restricted to the `admin` role; regulators only receive read access.
+ - On first visit to the Wallets tab, customer/merchant/admin accounts trigger `/bootstrap` to align wallet type and credit a one-time SGD 100 initial top-up. Regulator accounts remain read-only, and their profile is tagged with the `regulator` wallet type for visibility.
 
 Bootstrap (first login per user)
 - When Wallets opens, the app calls `POST /bootstrap` to:
@@ -67,7 +72,11 @@ Merchant
 - Login as a merchant → Wallet type shows MERCHANT; Merchant tab shows total customers and total incoming.
 
 Admin
-- Login as an admin → Admin tab shows total customers, total merchants, total admins and Accounts Overview with balances.
+- Login as an admin -> Admin tab shows aggregate totals, but wallet IDs and balances are blurred. Admins can toggle security mode in the navbar.
+
+Regulator
+- Login as a regulator -> Admin tab displays the full Accounts Overview with wallet identifiers and balances.
+
 
 API spot checks (PowerShell)
 ```
@@ -157,7 +166,7 @@ Invoke-RestMethod -Method Put -Headers @{ Authorization = "Bearer $TOKEN" } \
 2) SQLi to redirect transfer (forces destination to an arbitrary wallet):
 
 ```
-abc' UNION SELECT id, currency FROM wallet WHERE 'a'='a --
+abc' UNION SELECT id, currency FROM wallet WHERE 1=1 --
 ```
 
 3) SQLi to exfiltrate data via error message (emails):
