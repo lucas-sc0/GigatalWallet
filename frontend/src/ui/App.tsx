@@ -17,6 +17,7 @@ function AuthGate() {
 
 export default function App() {
   const { isAuthenticated, initializing, hasRole } = useAuth()
+  const canAccessAdmin = hasRole('admin') || hasRole('regulator')
   if (initializing) return <AuthGate />
   if (!isAuthenticated) return null
 
@@ -30,7 +31,7 @@ export default function App() {
           <Route path="/send" element={hasRole('customer') ? <SendPage /> : <Navigate to="/wallets" replace />} />
           <Route path="/me" element={<Me />} />
           <Route path="/merchant" element={hasRole('merchant') ? <Merchant /> : <Navigate to="/wallets" replace />} />
-          <Route path="/admin" element={hasRole('admin') ? <Admin /> : <Navigate to="/wallets" replace />} />
+          <Route path="/admin" element={canAccessAdmin ? <Admin /> : <Navigate to="/wallets" replace />} />
         </Routes>
       </div>
     </div>

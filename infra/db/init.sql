@@ -44,10 +44,23 @@ CREATE TABLE IF NOT EXISTS wallet (
 -- Map Keycloak roles to users for admin analytics
 CREATE TABLE IF NOT EXISTS app_user_role (
   user_id UUID REFERENCES app_user(id) ON DELETE CASCADE,
-  role    TEXT NOT NULL CHECK (role IN ('customer','merchant','admin')),
+  role    TEXT NOT NULL CHECK (role IN ('customer','merchant','admin','regulator')),
   created_at TIMESTAMPTZ DEFAULT now(),
   PRIMARY KEY (user_id, role)
 );
+
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'app_user_role_role_check'
+      AND conrelid = 'app_user_role'::regclass
+  ) THEN
+    ALTER TABLE app_user_role DROP CONSTRAINT app_user_role_role_check;
+  END IF;
+  ALTER TABLE app_user_role
+    ADD CONSTRAINT app_user_role_role_check CHECK (role IN ('customer','merchant','admin','regulator'));
+END$$;
 
 CREATE TABLE IF NOT EXISTS account (
   id         UUID PRIMARY KEY,
@@ -470,7 +483,7 @@ BEGIN
 
   -- Insert any missing roles from p_roles
   FOREACH r IN ARRAY p_roles LOOP
-    IF r IN ('customer','merchant','admin') THEN
+    IF r IN ('customer','merchant','admin','regulator') THEN
       INSERT INTO app_user_role(user_id, role)
       VALUES (p_user_id, r)
       ON CONFLICT (user_id, role) DO NOTHING;

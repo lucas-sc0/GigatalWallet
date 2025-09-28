@@ -33,6 +33,27 @@ function cleanupOAuthParams() {
   }
 }
 
+const ROLE_PRIORITY = ['merchant', 'admin', 'regulator', 'customer'] as const
+
+function normalizeRoles(tokenParsed: any): string[] {
+  try {
+    const realmRoles: string[] = tokenParsed?.realm_access?.roles ?? []
+    const resourceAccess = tokenParsed?.resource_access ?? {}
+    const resourceRoles: string[] = Object.values(resourceAccess).flatMap((value: any) => value?.roles ?? [])
+    const collected = new Set<string>([...realmRoles, ...resourceRoles])
+
+    const prioritized: string[] = []
+    for (const role of ROLE_PRIORITY) {
+      if (collected.has(role)) prioritized.push(role)
+    }
+
+    const extras = Array.from(collected).filter(role => !prioritized.includes(role)).sort()
+    return [...prioritized, ...extras]
+  } catch {
+    return []
+  }
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [keycloak, setKeycloak] = useState<KeycloakClient | null>(null)
   const [isAuthenticated, setAuthenticated] = useState(false)
@@ -66,40 +87,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setKeycloak(kc)
         setAuthenticated(auth)
         setToken(kc.token ?? null)
-        try {
-          const parsed: any = kc.tokenParsed || {}
-          const realmRoles: string[] = parsed?.realm_access?.roles || []
-          const resRoles: string[] = Object.values(parsed?.resource_access || {}).flatMap((r: any) => r?.roles || [])
-          const s = new Set([...(realmRoles || []), ...(resRoles || [])])
-          const normalized = s.has('merchant') ? ['merchant'] : s.has('admin') ? ['admin'] : s.has('customer') ? ['customer'] : []
-          setRoles(normalized)
-        } catch {}
+        setRoles(normalizeRoles(kc.tokenParsed))
 
         kc.onAuthSuccess = () => {
           setAuthenticated(true)
           setToken(kc.token ?? null)
-          try {
-            const parsed: any = kc.tokenParsed || {}
-            const realmRoles: string[] = parsed?.realm_access?.roles || []
-            const resRoles: string[] = Object.values(parsed?.resource_access || {}).flatMap((r: any) => r?.roles || [])
-            const s = new Set([...(realmRoles || []), ...(resRoles || [])])
-            const normalized = s.has('merchant') ? ['merchant'] : s.has('admin') ? ['admin'] : s.has('customer') ? ['customer'] : []
-            setRoles(normalized)
-          } catch {}
+          setRoles(normalizeRoles(kc.tokenParsed))
         }
         kc.onTokenExpired = async () => {
           try {
             const refreshed = await kc.updateToken(30)
             if (refreshed && kc.token) {
               setToken(kc.token)
-              try {
-                const parsed: any = kc.tokenParsed || {}
-                const realmRoles: string[] = parsed?.realm_access?.roles || []
-                const resRoles: string[] = Object.values(parsed?.resource_access || {}).flatMap((r: any) => r?.roles || [])
-                const s = new Set([...(realmRoles || []), ...(resRoles || [])])
-                const normalized = s.has('merchant') ? ['merchant'] : s.has('admin') ? ['admin'] : s.has('customer') ? ['customer'] : []
-                setRoles(normalized)
-              } catch {}
+              setRoles(normalizeRoles(kc.tokenParsed))
             }
           } catch {
             setAuthenticated(false)
@@ -128,7 +128,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const refreshed = await keycloak.updateToken(30)
         if (refreshed && keycloak.token) {
           setToken(keycloak.token)
+          setRoles(normalizeRoles(keycloak.tokenParsed))
           return keycloak.token
+        }
+        if (keycloak.token) {
+          setRoles(normalizeRoles(keycloak.tokenParsed))
         }
         return keycloak.token ?? null
       } catch {

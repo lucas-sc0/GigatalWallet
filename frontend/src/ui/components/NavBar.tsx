@@ -5,6 +5,7 @@ import { useSecurityMode } from '../../services/SecurityModeProvider'
 export default function NavBar() {
   const { logout, hasRole } = useAuth()
   const { enabled, loading, setEnabled, canToggle, updatedAt, updatedBy, error } = useSecurityMode()
+  const canViewAdmin = hasRole('admin') || hasRole('regulator')
 
   const linkCls = ({ isActive }: { isActive: boolean }) =>
     `px-3 py-1.5 rounded-lg hover:bg-gray-50 ${isActive ? 'bg-gray-100 font-medium' : ''}`
@@ -34,7 +35,7 @@ export default function NavBar() {
               {hasRole('customer') && <NavLink to="/send" className={linkCls}>Send</NavLink>}
               <NavLink to="/me" className={linkCls}>Me</NavLink>
               {hasRole('merchant') && <NavLink to="/merchant" className={linkCls}>Merchant</NavLink>}
-              {hasRole('admin') && <NavLink to="/admin" className={linkCls}>Admin</NavLink>}
+              {canViewAdmin && <NavLink to="/admin" className={linkCls}>Admin</NavLink>}
             </nav>
           </div>
           <div className="flex items-center gap-3">
