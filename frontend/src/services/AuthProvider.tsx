@@ -33,7 +33,7 @@ function cleanupOAuthParams() {
   }
 }
 
-const ROLE_PRIORITY = ['merchant', 'admin', 'regulator', 'customer'] as const
+const ROLE_PRIORITY = ['regulator', 'admin', 'merchant', 'customer'] as const
 
 function normalizeRoles(tokenParsed: any): string[] {
   try {

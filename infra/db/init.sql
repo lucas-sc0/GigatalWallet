@@ -35,11 +35,24 @@ CREATE TABLE IF NOT EXISTS app_user (
 CREATE TABLE IF NOT EXISTS wallet (
   id            UUID PRIMARY KEY,
   owner_user_id UUID REFERENCES app_user(id) ON DELETE CASCADE,
-  type          TEXT CHECK (type IN ('customer','merchant','admin')),
+  type          TEXT CHECK (type IN ('customer','merchant','admin','regulator')),
   currency      TEXT DEFAULT 'SGD',
   status        TEXT,
   created_at    TIMESTAMPTZ DEFAULT now()
 );
+
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'wallet_type_check'
+      AND conrelid = 'wallet'::regclass
+  ) THEN
+    ALTER TABLE wallet DROP CONSTRAINT wallet_type_check;
+  END IF;
+  ALTER TABLE wallet
+    ADD CONSTRAINT wallet_type_check CHECK (type IN ('customer','merchant','admin','regulator'));
+END$$;
 
 -- Map Keycloak roles to users for admin analytics
 CREATE TABLE IF NOT EXISTS app_user_role (
@@ -505,7 +518,7 @@ DECLARE
   v_wallet_id UUID;
   v_current_type TEXT;
 BEGIN
-  IF p_type NOT IN ('customer','merchant','admin') THEN
+  IF p_type NOT IN ('customer','merchant','admin','regulator') THEN
     RETURN;
   END IF;
 

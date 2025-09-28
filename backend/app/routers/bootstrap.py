@@ -7,7 +7,7 @@ router = APIRouter(prefix="", tags=["bootstrap"])
 
 @router.post("/bootstrap")
 def bootstrap(db: Session = Depends(get_db), user: TokenUser = Depends(get_current_user)):
-    allowed_roles = ("merchant", "admin", "regulator", "customer")
+    allowed_roles = ("regulator", "admin", "merchant", "customer")
     effective_roles = [r for r in (user.roles or []) if r in allowed_roles]
     primary_role = effective_roles[0] if effective_roles else None
 
@@ -26,10 +26,12 @@ def bootstrap(db: Session = Depends(get_db), user: TokenUser = Depends(get_curre
 
     # Align wallet type only for wallet-bearing roles
     desired = None
-    if primary_role == "merchant":
-        desired = "merchant"
+    if primary_role == "regulator":
+        desired = "regulator"
     elif primary_role == "admin":
         desired = "admin"
+    elif primary_role == "merchant":
+        desired = "merchant"
     elif primary_role == "customer" or primary_role is None:
         desired = "customer"
 
