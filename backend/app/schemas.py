@@ -42,6 +42,21 @@ class SendResponse(BaseModel):
     to_wallet_balance: Decimal
     memo_html: Optional[str] = None
 
+class AdminTopUpRequest(BaseModel):
+    wallet_id: UUID
+    currency: str
+    amount: condecimal(gt=Decimal("0"), max_digits=18, decimal_places=2)
+    reason: Optional[str] = Field(default=None, max_length=280)
+
+class AdminTopUpResponse(BaseModel):
+    tx_id: UUID
+    wallet_id: UUID
+    currency: str
+    amount: Decimal
+    new_balance: Decimal
+    wallet_remaining: int
+    admin_remaining: int
+
 
 class TxnHistoryItem(BaseModel):
     id: UUID
