@@ -4,8 +4,8 @@ export default function Unavailable() {
   return (
     <div className="min-h-[60vh] grid place-items-center px-4">
       <div className="text-center space-y-3">
-        <h1 className="text-xl font-semibold text-black dark:text-white">Nothing to see here.</h1>
-        <p className="text-sm text-gray-900 dark:text-gray-200 max-w-sm mx-auto">
+        <h1 className="text-xl font-semibold text-black dark:text-gray-900">Nothing to see here.</h1>
+        <p className="text-sm text-gray-900 dark:text-gray-800 max-w-sm mx-auto">
           The content you were looking for is not available. Please return to a known location.
         </p>
         <Link
