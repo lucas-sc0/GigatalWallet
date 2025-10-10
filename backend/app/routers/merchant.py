@@ -1,3 +1,5 @@
+from collections import defaultdict
+
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from sqlalchemy import text
@@ -31,39 +33,44 @@ def merchant_dashboard(
     # Incoming transactions to merchant wallets (exclude initial top-ups: src_user_id is NULL)
     incoming = [r for r in rows if r.get("dst_wallet_id") in my_wallet_ids and r.get("src_user_id")]
 
+    totals_by_currency: defaultdict[str, int] = defaultdict(int)
+
     # Aggregate by customer (src_user_id)
     agg: dict[str, dict] = {}
-    total_cents = 0
     for r in incoming:
         uid = str(r.get("src_user_id"))
         cents = int(r.get("amount_cents") or 0)
-        total_cents += cents
+        currency = (r.get("currency") or "").upper() or "UNKNOWN"
+        totals_by_currency[currency] += cents
         a = agg.setdefault(uid, {
             "user_id": uid,
             "email": r.get("src_email"),
             "name": r.get("src_name"),
             "tx_count": 0,
-            "total_amount_cents": 0,
+            "grand_total_cents": 0,
             "last_tx_at": None,
+            "currency_totals": defaultdict(int),
         })
         a["tx_count"] += 1
-        a["total_amount_cents"] += cents
+        a["grand_total_cents"] += cents
+        a["currency_totals"][currency] += cents
         ts = r.get("created_at")
         if ts and (a["last_tx_at"] is None or ts > a["last_tx_at"]):
             a["last_tx_at"] = ts
 
-    customers = sorted(agg.values(), key=lambda x: (-(x["total_amount_cents"]), x["user_id"]))
+    currencies = sorted(totals_by_currency.keys())
 
-    # Best-effort currency (assume single for now, defaults to SGD)
-    currency = "SGD"
-    for r in rows:
-        if r.get("currency"):
-            currency = r["currency"]
-            break
+    customers: list[dict] = []
+    for entry in agg.values():
+        currency_totals = entry.pop("currency_totals")
+        entry["currency_totals"] = {cur: int(currency_totals[cur]) for cur in currency_totals if currency_totals[cur]}
+        customers.append(entry)
+
+    customers.sort(key=lambda x: (-(x["grand_total_cents"]), x["user_id"]))
 
     return {
         "total_customers": len(customers),
-        "total_profit_cents": total_cents,
-        "currency": currency,
+        "currencies": currencies,
+        "totals_by_currency": {cur: int(totals_by_currency[cur]) for cur in currencies},
         "customers": customers,
     }

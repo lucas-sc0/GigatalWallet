@@ -2,25 +2,29 @@ import { useEffect, useState } from 'react'
 import { useAuth } from '../../services/AuthProvider'
 import { APP_CFG } from '../../lib/config'
 
+type CurrencyTotals = Record<string, number>
+
 type CustomerRow = {
   user_id: string
   email?: string
   name?: string
   tx_count: number
-  total_amount_cents: number
+  grand_total_cents: number
+  currency_totals: CurrencyTotals
   last_tx_at?: string
 }
 
 type Dashboard = {
   total_customers: number
-  total_profit_cents: number
-  currency: string
+  currencies: string[]
+  totals_by_currency: CurrencyTotals
   customers: CustomerRow[]
 }
 
-function formatCents(cents: number, currency: string) {
+function formatCents(cents: number | undefined, currency: string) {
+  if (typeof cents !== 'number') return '--'
   try { return (cents / 100).toLocaleString(undefined, { style: 'currency', currency }) }
-  catch { return `${currency} ${(cents/100).toFixed(2)}` }
+  catch { return `${currency} ${(cents / 100).toFixed(2)}` }
 }
 
 export default function Merchant() {
@@ -45,7 +49,7 @@ export default function Merchant() {
   }, [token])
 
   if (err) return <div className="text-red-700 bg-red-50 rounded p-3">{err}</div>
-  if (!data) return <div>Loading…</div>
+  if (!data) return <div>Loading...</div>
 
   return (
     <div className="space-y-6">
@@ -56,7 +60,20 @@ export default function Merchant() {
         </div>
         <div className="bg-white rounded-2xl shadow p-4">
           <div className="text-sm text-gray-500">Total Incoming</div>
-          <div className="text-2xl font-semibold">{formatCents(data.total_profit_cents, data.currency)}</div>
+          {data.currencies.length === 0 ? (
+            <div className="text-gray-500 mt-2">No incoming payments yet.</div>
+          ) : (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {data.currencies.map(cur => (
+                <span
+                  key={cur}
+                  className="inline-flex items-center rounded-full bg-gray-100 px-3 py-1 text-sm font-medium text-gray-700"
+                >
+                  {formatCents(data.totals_by_currency[cur], cur)}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
@@ -74,7 +91,9 @@ export default function Merchant() {
                 <tr>
                   <th className="py-2 pr-4">Customer</th>
                   <th className="py-2 pr-4">Tx Count</th>
-                  <th className="py-2 pr-4">Total</th>
+                  {data.currencies.map(cur => (
+                    <th key={cur} className="py-2 pr-4">{cur} Total</th>
+                  ))}
                   <th className="py-2 pr-4">Last Activity</th>
                 </tr>
               </thead>
@@ -86,8 +105,12 @@ export default function Merchant() {
                       <div className="text-gray-500 truncate">{c.email || c.user_id}</div>
                     </td>
                     <td className="py-2 pr-4">{c.tx_count}</td>
-                    <td className="py-2 pr-4">{formatCents(c.total_amount_cents, data.currency)}</td>
-                    <td className="py-2 pr-4">{c.last_tx_at ? new Date(c.last_tx_at).toLocaleString() : '—'}</td>
+                    {data.currencies.map(cur => (
+                      <td key={cur} className="py-2 pr-4">
+                        {formatCents(c.currency_totals?.[cur], cur)}
+                      </td>
+                    ))}
+                    <td className="py-2 pr-4">{c.last_tx_at ? new Date(c.last_tx_at).toLocaleString() : '--'}</td>
                   </tr>
                 ))}
               </tbody>
@@ -98,4 +121,3 @@ export default function Merchant() {
     </div>
   )
 }
-

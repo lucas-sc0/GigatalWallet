@@ -55,7 +55,7 @@ class Wallet(Base):
     )
     owner: Mapped[User] = relationship(back_populates="wallets")
 
-    # Optional but useful: a user can only have one wallet *per type*
+    # Ensure a user only has one wallet per (type, currency) pair
     __table_args__ = (
-        UniqueConstraint("owner_user_id", "type", name="uq_wallet_owner_type"),
+        UniqueConstraint("owner_user_id", "type", "currency", name="uq_wallet_owner_type_currency"),
     )

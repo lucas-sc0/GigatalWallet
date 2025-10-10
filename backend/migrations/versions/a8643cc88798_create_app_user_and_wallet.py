@@ -1,8 +1,5 @@
-"""create app_user and wallet
-
-Revision ID: a8643cc88798
-Revises: 
-Create Date: 2025-09-01 01:15:33.862023
+"""
+create app_user and wallet
 
 """
 from typing import Sequence, Union
@@ -43,10 +40,14 @@ def upgrade():
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
     )
     op.create_index("ix_wallet_owner", "wallet", ["owner_user_id"])
-    op.create_unique_constraint("uq_wallet_owner_type", "wallet", ["owner_user_id", "type"])
+    op.create_unique_constraint(
+        "uq_wallet_owner_type_currency",
+        "wallet",
+        ["owner_user_id", "type", "currency"],
+    )
 
 def downgrade():
-    op.drop_constraint("uq_wallet_owner_type", "wallet", type_="unique")
+    op.drop_constraint("uq_wallet_owner_type_currency", "wallet", type_="unique")
     op.drop_index("ix_wallet_owner", table_name="wallet")
     op.drop_table("wallet")
 

@@ -54,6 +54,29 @@ BEGIN
     ADD CONSTRAINT wallet_type_check CHECK (type IN ('customer','merchant','admin','regulator'));
 END$$;
 
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'uq_wallet_owner_type'
+      AND conrelid = 'wallet'::regclass
+  ) THEN
+    ALTER TABLE wallet DROP CONSTRAINT uq_wallet_owner_type;
+  END IF;
+END$$;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'uq_wallet_owner_type_currency'
+      AND conrelid = 'wallet'::regclass
+  ) THEN
+    ALTER TABLE wallet
+      ADD CONSTRAINT uq_wallet_owner_type_currency UNIQUE (owner_user_id, type, currency);
+  END IF;
+END$$;
+
 -- Map Keycloak roles to users for admin analytics
 CREATE TABLE IF NOT EXISTS app_user_role (
   user_id UUID REFERENCES app_user(id) ON DELETE CASCADE,
@@ -198,6 +221,9 @@ DECLARE
   v_txn_id      UUID;
   v_old_phone   TEXT;
   v_old_name    TEXT;
+  v_desired_currencies TEXT[] := ARRAY['SGD','JPY','USD'];
+  v_initial_credits    BIGINT[] := ARRAY[10000, 1200000, 10000];
+  i INT;
 BEGIN
   -- If email belongs to another id, migrate that user's data to this id
   SELECT id INTO v_existing_id
@@ -235,46 +261,47 @@ BEGIN
       SET email = EXCLUDED.email, status = 'active';
   END IF;
 
-  -- Ensure there is exactly one 'cash' account wallet for this user
-  SELECT w.id
-  INTO v_wallet_id
-  FROM wallet w
-  WHERE w.owner_user_id = p_user_id
-  LIMIT 1;
+  IF array_length(v_desired_currencies, 1) IS DISTINCT FROM array_length(v_initial_credits, 1) THEN
+    RAISE EXCEPTION 'Configuration mismatch: currencies and initial credits length differ';
+  END IF;
 
-  IF v_wallet_id IS NULL THEN
-    INSERT INTO wallet (owner_user_id, type, currency, status)
-      VALUES (p_user_id, 'customer', 'SGD', 'active')
-      RETURNING id INTO v_wallet_id;
+  FOR i IN 1 .. array_length(v_desired_currencies, 1) LOOP
+    SELECT w.id
+      INTO v_wallet_id
+    FROM wallet w
+    WHERE w.owner_user_id = p_user_id
+      AND w.currency = v_desired_currencies[i]
+    ORDER BY w.created_at
+    LIMIT 1;
 
-    INSERT INTO account (wallet_id, type) VALUES (v_wallet_id, 'cash');
-  ELSE
-    -- Ensure the cash account exists (idempotent)
+    IF v_wallet_id IS NULL THEN
+      INSERT INTO wallet (owner_user_id, type, currency, status)
+        VALUES (p_user_id, 'customer', v_desired_currencies[i], 'active')
+        RETURNING id INTO v_wallet_id;
+    END IF;
+
     INSERT INTO account (wallet_id, type)
     SELECT v_wallet_id, 'cash'
     WHERE NOT EXISTS (
       SELECT 1 FROM account WHERE wallet_id = v_wallet_id AND type = 'cash'
     );
-  END IF;
 
-  -- One-time initial credit of SGD 100.00 if no ledger entries yet for this wallet
-  SELECT COUNT(*) INTO v_has_entries
-  FROM ledger_entry le
-  JOIN account a ON a.id = le.account_id
-  WHERE a.wallet_id = v_wallet_id;
+    SELECT COUNT(*) INTO v_has_entries
+    FROM ledger_entry le
+    JOIN account a ON a.id = le.account_id
+    WHERE a.wallet_id = v_wallet_id;
 
-  IF COALESCE(v_has_entries, 0) = 0 THEN
-    -- Resolve cash account id
-    SELECT id INTO v_cash_acc_id FROM account WHERE wallet_id = v_wallet_id AND type = 'cash' LIMIT 1;
+    IF COALESCE(v_has_entries, 0) = 0 THEN
+      SELECT id INTO v_cash_acc_id FROM account WHERE wallet_id = v_wallet_id AND type = 'cash' LIMIT 1;
 
-    -- Create a transaction row (dst only) and credit the wallet by 100 SGD
-    INSERT INTO transaction (src_wallet_id, dst_wallet_id, amount_cents, currency, status, initiated_by, completed_at)
-    VALUES (NULL, v_wallet_id, 10000, 'SGD', 'completed', p_user_id, now())
-    RETURNING id INTO v_txn_id;
+      INSERT INTO transaction (src_wallet_id, dst_wallet_id, amount_cents, currency, status, initiated_by, completed_at)
+      VALUES (NULL, v_wallet_id, v_initial_credits[i], v_desired_currencies[i], 'completed', p_user_id, now())
+      RETURNING id INTO v_txn_id;
 
-    INSERT INTO ledger_entry (txn_id, account_id, amount_cents, direction)
-    VALUES (v_txn_id, v_cash_acc_id, 10000, 'credit');
-  END IF;
+      INSERT INTO ledger_entry (txn_id, account_id, amount_cents, direction)
+      VALUES (v_txn_id, v_cash_acc_id, v_initial_credits[i], 'credit');
+    END IF;
+  END LOOP;
 END;
 $$;
 
@@ -522,26 +549,40 @@ BEGIN
     RETURN;
   END IF;
 
-  SELECT id, type INTO v_wallet_id, v_current_type
-  FROM wallet
-  WHERE owner_user_id = p_user_id
-  LIMIT 1;
-
-  IF v_wallet_id IS NULL THEN
-    INSERT INTO wallet (owner_user_id, type, currency, status)
-    VALUES (p_user_id, p_type, 'SGD', 'active')
-    RETURNING id INTO v_wallet_id;
-  ELSIF v_current_type <> p_type THEN
-    UPDATE wallet SET type = p_type WHERE id = v_wallet_id;
+  IF NOT EXISTS (
+    SELECT 1 FROM wallet WHERE owner_user_id = p_user_id
+  ) THEN
+    PERFORM ensure_user_and_wallet(
+      p_user_id,
+      (SELECT email FROM app_user WHERE id = p_user_id LIMIT 1)
+    );
   END IF;
 
-  -- Ensure the cash account exists
-  INSERT INTO account (wallet_id, type)
-  SELECT v_wallet_id, 'cash'
-  WHERE NOT EXISTS (
-    SELECT 1 FROM account WHERE wallet_id = v_wallet_id AND type = 'cash'
-  );
+  FOR v_wallet_id, v_current_type IN
+    SELECT id, type FROM wallet WHERE owner_user_id = p_user_id
+  LOOP
+    IF v_current_type <> p_type THEN
+      UPDATE wallet SET type = p_type WHERE id = v_wallet_id;
+    END IF;
+
+    INSERT INTO account (wallet_id, type)
+    SELECT v_wallet_id, 'cash'
+    WHERE NOT EXISTS (
+      SELECT 1 FROM account WHERE wallet_id = v_wallet_id AND type = 'cash'
+    );
+  END LOOP;
 END;
 $$;
 
 GRANT EXECUTE ON FUNCTION ensure_wallet_type(UUID, TEXT) TO app_role;
+
+-- Ensure all existing users have the required currency wallets (idempotent)
+DO $$
+DECLARE
+  r RECORD;
+BEGIN
+  FOR r IN SELECT id, email FROM app_user LOOP
+    PERFORM ensure_user_and_wallet(r.id, r.email);
+  END LOOP;
+END;
+$$;
