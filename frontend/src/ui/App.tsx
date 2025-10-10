@@ -6,6 +6,7 @@ import SendPage from './pages/Send'
 import Me from './pages/Me'
 import Admin from './pages/Admin'
 import Merchant from './pages/Merchant'
+import Unavailable from './pages/Unavailable'
 
 function AuthGate() {
   return (
@@ -28,10 +29,11 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Navigate to="/wallets" replace />} />
           <Route path="/wallets" element={<MyWallets />} />
-          <Route path="/send" element={hasRole('customer') ? <SendPage /> : <Navigate to="/wallets" replace />} />
+          <Route path="/send" element={hasRole('customer') ? <SendPage /> : <Unavailable />} />
           <Route path="/me" element={<Me />} />
-          <Route path="/merchant" element={hasRole('merchant') ? <Merchant /> : <Navigate to="/wallets" replace />} />
-          <Route path="/admin" element={canAccessAdmin ? <Admin /> : <Navigate to="/wallets" replace />} />
+          <Route path="/merchant" element={hasRole('merchant') ? <Merchant /> : <Unavailable />} />
+          <Route path="/admin" element={canAccessAdmin ? <Admin /> : <Unavailable />} />
+          <Route path="*" element={<Unavailable />} />
         </Routes>
       </div>
     </div>
