@@ -330,12 +330,25 @@ export default function Admin() {
                 return (
                   <tr key={`${w.wallet_id ?? w.user_id}-${w.currency}`}>
                     <td className="py-2 pr-4">
-                      <div className="font-medium truncate">{w.email || w.user_id}</div>
-                      <div className="text-gray-500 truncate">{w.user_id}</div>
+                      {redacted ? (
+                        <>
+                          <div className="font-medium truncate"><SensitiveBlur label="User" /></div>
+                          <div className="text-gray-500 truncate"><SensitiveBlur label="ID" /></div>
+                        </>
+                      ) : (
+                        <>
+                          <div className="font-medium truncate">{w.email || w.user_id}</div>
+                          <div className="text-gray-500 truncate">{w.user_id}</div>
+                        </>
+                      )}
                     </td>
                     <td className="py-2 pr-4">{new Date(w.user_created_at).toLocaleString()}</td>
                     <td className="py-2 pr-4 truncate max-w-[12rem]">
-                      {w.wallet_id ? w.wallet_id : redacted ? <SensitiveBlur label="Wallet ID" /> : 'N/A'}
+                      {redacted ? (
+                        <SensitiveBlur label="Wallet ID" />
+                      ) : (
+                        w.wallet_id ?? 'N/A'
+                      )}
                     </td>
                     <td className="py-2 pr-4 capitalize">{w.wallet_type}</td>
                     <td className="py-2 pr-4">

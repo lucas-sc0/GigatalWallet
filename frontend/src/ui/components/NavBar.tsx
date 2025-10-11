@@ -6,6 +6,7 @@ export default function NavBar() {
   const { logout, hasRole } = useAuth()
   const { enabled, loading, setEnabled, canToggle, updatedAt, updatedBy, error } = useSecurityMode()
   const canViewAdmin = hasRole('admin') || hasRole('External Auditor')
+  const adminNavLabel = hasRole('admin') ? 'Admin' : hasRole('External Auditor') ? 'External Auditor' : 'Admin'
 
   const linkCls = ({ isActive }: { isActive: boolean }) =>
     `px-3 py-1.5 rounded-lg hover:bg-gray-50 ${isActive ? 'bg-gray-100 font-medium' : ''}`
@@ -35,7 +36,7 @@ export default function NavBar() {
               {hasRole('customer') && <NavLink to="/send" className={linkCls}>Send</NavLink>}
               <NavLink to="/me" className={linkCls}>Me</NavLink>
               {hasRole('merchant') && <NavLink to="/merchant" className={linkCls}>Merchant</NavLink>}
-              {canViewAdmin && <NavLink to="/admin" className={linkCls}>Admin</NavLink>}
+              {canViewAdmin && <NavLink to="/admin" className={linkCls}>{adminNavLabel}</NavLink>}
             </nav>
           </div>
           <div className="flex items-center gap-3">
