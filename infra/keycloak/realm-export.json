@@ -83,8 +83,8 @@
         "name": "admin"
       },
       {
-        "name": "regulator",
-        "description": "Regulator role with full oversight access"
+        "name": "External Auditor",
+        "description": "External Auditor role with full oversight access"
       }
     ]
   }

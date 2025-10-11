@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS app_user (
 CREATE TABLE IF NOT EXISTS wallet (
   id            UUID PRIMARY KEY,
   owner_user_id UUID REFERENCES app_user(id) ON DELETE CASCADE,
-  type          TEXT CHECK (type IN ('customer','merchant','admin','regulator')),
+  type          TEXT CHECK (type IN ('customer','merchant','admin','External Auditor')),
   currency      TEXT DEFAULT 'SGD',
   status        TEXT,
   created_at    TIMESTAMPTZ DEFAULT now()
@@ -51,7 +51,7 @@ BEGIN
     ALTER TABLE wallet DROP CONSTRAINT wallet_type_check;
   END IF;
   ALTER TABLE wallet
-    ADD CONSTRAINT wallet_type_check CHECK (type IN ('customer','merchant','admin','regulator'));
+    ADD CONSTRAINT wallet_type_check CHECK (type IN ('customer','merchant','admin','External Auditor'));
 END$$;
 
 DO $$
@@ -80,7 +80,7 @@ END$$;
 -- Map Keycloak roles to users for admin analytics
 CREATE TABLE IF NOT EXISTS app_user_role (
   user_id UUID REFERENCES app_user(id) ON DELETE CASCADE,
-  role    TEXT NOT NULL CHECK (role IN ('customer','merchant','admin','regulator')),
+  role    TEXT NOT NULL CHECK (role IN ('customer','merchant','admin','External Auditor')),
   created_at TIMESTAMPTZ DEFAULT now(),
   PRIMARY KEY (user_id, role)
 );
@@ -95,7 +95,7 @@ BEGIN
     ALTER TABLE app_user_role DROP CONSTRAINT app_user_role_role_check;
   END IF;
   ALTER TABLE app_user_role
-    ADD CONSTRAINT app_user_role_role_check CHECK (role IN ('customer','merchant','admin','regulator'));
+    ADD CONSTRAINT app_user_role_role_check CHECK (role IN ('customer','merchant','admin','External Auditor'));
 END$$;
 
 CREATE TABLE IF NOT EXISTS account (
@@ -663,7 +663,7 @@ BEGIN
 
   -- Insert any missing roles from p_roles
   FOREACH r IN ARRAY p_roles LOOP
-    IF r IN ('customer','merchant','admin','regulator') THEN
+    IF r IN ('customer','merchant','admin','External Auditor') THEN
       INSERT INTO app_user_role(user_id, role)
       VALUES (p_user_id, r)
       ON CONFLICT (user_id, role) DO NOTHING;
@@ -685,7 +685,7 @@ DECLARE
   v_wallet_id UUID;
   v_current_type TEXT;
 BEGIN
-  IF p_type NOT IN ('customer','merchant','admin','regulator') THEN
+  IF p_type NOT IN ('customer','merchant','admin','External Auditor') THEN
     RETURN;
   END IF;
 

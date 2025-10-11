@@ -30,7 +30,7 @@ def _extract_roles(claims: dict) -> list[str]:
         roles.update(v.get("roles", []) or [])
 
     # Normalize to recognized application roles while preserving a predictable priority
-    priority = ("regulator", "admin", "merchant", "customer")
+    priority = ("External Auditor", "admin", "merchant", "customer")
     normalized = [role for role in priority if role in roles]
 
     # Include any additional roles Keycloak might issue without blocking access decisions
