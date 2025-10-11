@@ -86,11 +86,21 @@ def create_transaction(
     if secure_mode:
         if src["currency"] != payload.currency or dst["currency"] != payload.currency:
             raise HTTPException(status_code=400, detail="Currency mismatch")
+        if str(src["id"]) == resolved_dst_id:
+            raise HTTPException(status_code=400, detail="Cannot send to the same wallet")
 
     amount = Decimal(str(payload.amount)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     amount_cents = int((amount * 100).to_integral_value(rounding=ROUND_HALF_UP))
     if amount_cents <= 0:
         raise HTTPException(status_code=400, detail="Amount must be > 0")
+
+    if secure_mode:
+        src_balance_before = db.execute(
+            text("SELECT wallet_balance(:wid)"),
+            {"wid": str(src["id"])},
+        ).scalar() or 0
+        if src_balance_before < amount_cents:
+            raise HTTPException(status_code=400, detail="Insufficient funds to send")
 
     try:
         tx_id = db.execute(
@@ -107,6 +117,8 @@ def create_transaction(
     except Exception as e:
         db.rollback()
         msg = str(e)
+        if secure_mode and "insufficient funds" in msg.lower():
+            raise HTTPException(status_code=400, detail="Insufficient funds to send") from e
         raise HTTPException(status_code=400, detail=msg)
 
     from_cents = db.execute(

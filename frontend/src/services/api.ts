@@ -8,6 +8,23 @@ export type SecurityModeStatus = {
   updated_by?: string | null
 }
 
+export type AdminTopUpPayload = {
+  wallet_id: string
+  currency: string
+  amount: string
+  reason?: string | null
+}
+
+export type AdminTopUpResponse = {
+  tx_id: string
+  wallet_id: string
+  currency: string
+  amount: string
+  new_balance: string
+  wallet_remaining: number
+  admin_remaining: number
+}
+
 export function useApi() {
   const { token, refreshToken } = useAuth()
   const base = APP_CFG.BACKEND_URL
@@ -44,6 +61,8 @@ export function useApi() {
       bootstrap: () => request('/bootstrap', { method: 'POST' }),
       securityMode: () => request('/security-mode') as Promise<SecurityModeStatus>,
       setSecurityMode: (enabled: boolean) => request('/security-mode', { method: 'PUT', body: JSON.stringify({ enabled }) }) as Promise<SecurityModeStatus>,
+      adminDashboard: () => request('/admin/dashboard'),
+      adminTopUp: (body: AdminTopUpPayload) => request('/admin/top-ups', { method: 'POST', body: JSON.stringify(body) }) as Promise<AdminTopUpResponse>,
     }
   }, [base, refreshToken, token])
 }

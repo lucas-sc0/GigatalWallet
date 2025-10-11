@@ -128,6 +128,16 @@ CREATE TABLE IF NOT EXISTS ledger_entry (
   created_at   TIMESTAMPTZ DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS admin_topup_audit (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  admin_user_id UUID REFERENCES app_user(id) ON DELETE RESTRICT,
+  wallet_id UUID REFERENCES wallet(id) ON DELETE CASCADE,
+  amount_cents BIGINT NOT NULL CHECK (amount_cents > 0),
+  currency TEXT NOT NULL,
+  reason TEXT,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+
 -- =========
 -- Defaults for UUID primary keys (safe to run repeatedly)
 -- =========
@@ -136,6 +146,7 @@ ALTER TABLE wallet       ALTER COLUMN id SET DEFAULT gen_random_uuid();
 ALTER TABLE account      ALTER COLUMN id SET DEFAULT gen_random_uuid();
 ALTER TABLE transaction  ALTER COLUMN id SET DEFAULT gen_random_uuid();
 ALTER TABLE ledger_entry ALTER COLUMN id SET DEFAULT gen_random_uuid();
+ALTER TABLE admin_topup_audit ALTER COLUMN id SET DEFAULT gen_random_uuid();
 
 -- =========
 -- Useful constraints / indexes
@@ -153,6 +164,8 @@ CREATE INDEX IF NOT EXISTS idx_account_wallet_id          ON account(wallet_id);
 CREATE INDEX IF NOT EXISTS idx_ledger_entry_account_id    ON ledger_entry(account_id);
 CREATE INDEX IF NOT EXISTS idx_txn_src_wallet_id          ON transaction(src_wallet_id);
 CREATE INDEX IF NOT EXISTS idx_txn_dst_wallet_id          ON transaction(dst_wallet_id);
+CREATE INDEX IF NOT EXISTS idx_admin_topup_wallet_created ON admin_topup_audit(wallet_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_admin_topup_admin_created  ON admin_topup_audit(admin_user_id, created_at DESC);
 
 -- =========
 -- Row Level Security (RLS)
@@ -161,6 +174,7 @@ ALTER TABLE wallet       ENABLE ROW LEVEL SECURITY;
 ALTER TABLE account      ENABLE ROW LEVEL SECURITY;
 ALTER TABLE transaction  ENABLE ROW LEVEL SECURITY;
 ALTER TABLE ledger_entry ENABLE ROW LEVEL SECURITY;
+ALTER TABLE admin_topup_audit ENABLE ROW LEVEL SECURITY;
 
 -- wallet rows visible only to owner (owner matches custom GUC app.current_user_id)
 DROP POLICY IF EXISTS wallet_owner_isolation ON wallet;
@@ -197,6 +211,11 @@ CREATE POLICY ledger_account_owner_isolation ON ledger_entry
       WHERE w.owner_user_id::text = current_setting('app.current_user_id', true)
     )
   );
+
+DROP POLICY IF EXISTS admin_topup_restrict ON admin_topup_audit;
+CREATE POLICY admin_topup_restrict ON admin_topup_audit
+  USING (false)
+  WITH CHECK (false);
 
 -- =========
 -- Grants (tables only; UUID defaults don't need sequences)
@@ -246,6 +265,7 @@ BEGIN
     -- 2) Repoint all child rows to the new id (avoid FK violations)
     UPDATE wallet       SET owner_user_id = p_user_id WHERE owner_user_id = v_existing_id;
     UPDATE transaction  SET initiated_by  = p_user_id WHERE initiated_by  = v_existing_id;
+    UPDATE admin_topup_audit SET admin_user_id = p_user_id WHERE admin_user_id = v_existing_id;
 
     -- 3) Remove the old user row now that nothing references it
     DELETE FROM app_user WHERE id = v_existing_id;
@@ -409,6 +429,126 @@ BEGIN
   RETURN v_txn_id;
 END;
 $$;
+
+-- =======================================
+-- Admin top-up helper (SECURITY DEFINER)
+-- =======================================
+CREATE OR REPLACE FUNCTION admin_top_up_wallet(
+  p_wallet_id UUID,
+  p_amount_cents BIGINT,
+  p_currency TEXT,
+  p_admin_id UUID,
+  p_reason TEXT DEFAULT NULL,
+  p_max_amount_cents BIGINT DEFAULT 5000000,
+  p_wallet_daily_limit INT DEFAULT 3,
+  p_admin_daily_limit INT DEFAULT 10
+)
+RETURNS TABLE (
+  tx_id UUID,
+  new_balance_cents BIGINT,
+  wallet_remaining INT,
+  admin_remaining INT
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_wallet_currency TEXT;
+  v_cash_acc UUID;
+  v_tx_id UUID;
+  v_recent_wallet_count INT := 0;
+  v_recent_admin_count INT := 0;
+  v_wallet_remaining INT := 0;
+  v_admin_remaining INT := 0;
+BEGIN
+  IF p_amount_cents <= 0 THEN
+    RAISE EXCEPTION 'amount must be > 0';
+  END IF;
+
+  IF p_max_amount_cents IS NULL OR p_max_amount_cents <= 0 THEN
+    RAISE EXCEPTION 'configured maximum must be positive';
+  END IF;
+
+  IF p_amount_cents > p_max_amount_cents THEN
+    RAISE EXCEPTION 'amount exceeds configured maximum of %', p_max_amount_cents;
+  END IF;
+
+  SELECT currency INTO v_wallet_currency
+  FROM wallet
+  WHERE id = p_wallet_id;
+
+  IF v_wallet_currency IS NULL THEN
+    RAISE EXCEPTION 'wallet not found';
+  END IF;
+
+  IF upper(v_wallet_currency) <> upper(p_currency) THEN
+    RAISE EXCEPTION 'currency mismatch (wallet=%, requested=%)', v_wallet_currency, p_currency;
+  END IF;
+
+  IF p_wallet_daily_limit > 0 THEN
+    SELECT COALESCE(COUNT(*), 0) INTO v_recent_wallet_count
+    FROM admin_topup_audit
+    WHERE wallet_id = p_wallet_id
+      AND created_at >= now() - interval '1 day';
+
+    IF v_recent_wallet_count >= p_wallet_daily_limit THEN
+      RAISE EXCEPTION 'daily top-up limit reached for wallet (max % per 24h)', p_wallet_daily_limit;
+    END IF;
+  END IF;
+
+  IF p_admin_daily_limit > 0 THEN
+    SELECT COALESCE(COUNT(*), 0) INTO v_recent_admin_count
+    FROM admin_topup_audit
+    WHERE admin_user_id = p_admin_id
+      AND created_at >= now() - interval '1 day';
+
+    IF v_recent_admin_count >= p_admin_daily_limit THEN
+      RAISE EXCEPTION 'daily top-up limit reached for admin (max % per 24h)', p_admin_daily_limit;
+    END IF;
+  END IF;
+
+  SELECT a.id INTO v_cash_acc
+  FROM account a
+  WHERE a.wallet_id = p_wallet_id
+    AND a.type = 'cash'
+  FOR UPDATE;
+
+  IF v_cash_acc IS NULL THEN
+    RAISE EXCEPTION 'cash account missing for wallet %', p_wallet_id;
+  END IF;
+
+  INSERT INTO transaction (src_wallet_id, dst_wallet_id, amount_cents, currency, status, initiated_by, completed_at)
+  VALUES (NULL, p_wallet_id, p_amount_cents, v_wallet_currency, 'completed', p_admin_id, now())
+  RETURNING id INTO v_tx_id;
+
+  INSERT INTO ledger_entry (txn_id, account_id, amount_cents, direction)
+  VALUES (v_tx_id, v_cash_acc, p_amount_cents, 'credit');
+
+  INSERT INTO admin_topup_audit (admin_user_id, wallet_id, amount_cents, currency, reason)
+  VALUES (p_admin_id, p_wallet_id, p_amount_cents, v_wallet_currency, NULLIF(trim(p_reason), ''));
+
+  IF p_wallet_daily_limit > 0 THEN
+    v_wallet_remaining := GREATEST(0, p_wallet_daily_limit - v_recent_wallet_count - 1);
+  ELSE
+    v_wallet_remaining := 0;
+  END IF;
+
+  IF p_admin_daily_limit > 0 THEN
+    v_admin_remaining := GREATEST(0, p_admin_daily_limit - v_recent_admin_count - 1);
+  ELSE
+    v_admin_remaining := 0;
+  END IF;
+
+  RETURN QUERY
+  SELECT v_tx_id,
+         wallet_balance(p_wallet_id),
+         v_wallet_remaining,
+         v_admin_remaining;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION admin_top_up_wallet(UUID, BIGINT, TEXT, UUID, TEXT, BIGINT, INT, INT) TO app_role;
 
 -- ===========================
 -- (Optional) Comments
