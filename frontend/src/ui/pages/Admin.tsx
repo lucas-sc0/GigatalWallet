@@ -17,7 +17,7 @@ type AdminDash = {
   total_customers: number
   total_merchants: number
   total_admins: number
-  total_regulators?: number
+  total_external_auditors?: number
   wallets: WalletRow[]
   topup_limits?: {
     max_amount_cents: number
@@ -287,17 +287,17 @@ export default function Admin() {
           <div className="text-sm text-gray-500">Total Admins</div>
           <div className="text-2xl font-semibold">{data.total_admins}</div>
         </div>
-        {typeof data.total_regulators === 'number' && (
+        {typeof data.total_external_auditors === 'number' && (
           <div className="bg-white rounded-2xl shadow p-4">
-            <div className="text-sm text-gray-500">Total Regulators</div>
-            <div className="text-2xl font-semibold">{data.total_regulators}</div>
+            <div className="text-sm text-gray-500">Total External Auditors</div>
+            <div className="text-2xl font-semibold">{data.total_external_auditors}</div>
           </div>
         )}
       </div>
 
       {redactionActive && (
         <div className="bg-amber-50 border border-amber-200 text-amber-800 rounded-2xl px-4 py-3 text-sm">
-          Detailed wallet balances remain hidden for administrator accounts. Regulators may view the unredacted data.
+          Detailed wallet balances remain hidden for administrator accounts. External Auditors may view the unredacted data.
         </div>
       )}
 
@@ -330,12 +330,25 @@ export default function Admin() {
                 return (
                   <tr key={`${w.wallet_id ?? w.user_id}-${w.currency}`}>
                     <td className="py-2 pr-4">
-                      <div className="font-medium truncate">{w.email || w.user_id}</div>
-                      <div className="text-gray-500 truncate">{w.user_id}</div>
+                      {redacted ? (
+                        <>
+                          <div className="font-medium truncate"><SensitiveBlur label="User" /></div>
+                          <div className="text-gray-500 truncate"><SensitiveBlur label="ID" /></div>
+                        </>
+                      ) : (
+                        <>
+                          <div className="font-medium truncate">{w.email || w.user_id}</div>
+                          <div className="text-gray-500 truncate">{w.user_id}</div>
+                        </>
+                      )}
                     </td>
                     <td className="py-2 pr-4">{new Date(w.user_created_at).toLocaleString()}</td>
                     <td className="py-2 pr-4 truncate max-w-[12rem]">
-                      {w.wallet_id ? w.wallet_id : redacted ? <SensitiveBlur label="Wallet ID" /> : 'N/A'}
+                      {redacted ? (
+                        <SensitiveBlur label="Wallet ID" />
+                      ) : (
+                        w.wallet_id ?? 'N/A'
+                      )}
                     </td>
                     <td className="py-2 pr-4 capitalize">{w.wallet_type}</td>
                     <td className="py-2 pr-4">

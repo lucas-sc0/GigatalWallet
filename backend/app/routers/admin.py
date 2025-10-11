@@ -11,14 +11,14 @@ router = APIRouter(prefix="/admin", tags=["admin"])
 
 
 @router.get("/ping")
-def admin_ping(user: TokenUser = Depends(require_roles("admin", "regulator"))):
+def admin_ping(user: TokenUser = Depends(require_roles("admin", "External Auditor"))):
     return {"ok": True, "roles": user.roles, "sub": user.sub}
 
 
 @router.get("/dashboard")
 def admin_dashboard(
     db: Session = Depends(get_db),
-    user: TokenUser = Depends(require_roles("admin", "regulator")),
+    user: TokenUser = Depends(require_roles("admin", "External Auditor")),
 ):
     rows = db.execute(
         text("SELECT * FROM admin_wallets_overview(:lim)"),
@@ -29,14 +29,14 @@ def admin_dashboard(
     # Role counts from persisted roles (set during /bootstrap)
     role_counts = db.execute(
         text(
-            "SELECT role, COUNT(DISTINCT user_id) AS ct FROM app_user_role WHERE role IN ('customer','merchant','admin','regulator') GROUP BY role"
+            "SELECT role, COUNT(DISTINCT user_id) AS ct FROM app_user_role WHERE role IN ('customer','merchant','admin','External Auditor') GROUP BY role"
         )
     ).mappings().all()
     counts = {r["role"]: int(r["ct"]) for r in role_counts}
 
-    is_regulator = "regulator" in user.roles
+    is_external_auditor = "External Auditor" in user.roles
     for wallet in wallets:
-        if is_regulator:
+        if is_external_auditor:
             wallet["sensitive_redacted"] = False
         else:
             wallet["balance_cents"] = None
@@ -46,7 +46,7 @@ def admin_dashboard(
         "total_customers": counts.get("customer", 0),
         "total_merchants": counts.get("merchant", 0),
         "total_admins": counts.get("admin", 0),
-        "total_regulators": counts.get("regulator", 0),
+        "total_external_auditors": counts.get("External Auditor", 0),
         "wallets": wallets,
         "topup_limits": {
             "max_amount_cents": settings.admin_topup_max_amount_cents,

@@ -41,15 +41,15 @@ Create an admin
 - Admin Console → Users → Add user → Credentials set (Temp password OFF).
 - Role mapping → Assign role → Filter by realm roles → select realm role `admin` → Assign.
 
-Create a regulator
+Create an External Auditor
 - Admin Console -> Users -> Add user -> Credentials set (Temp password OFF).
-- Role mapping -> Assign role -> Filter by realm roles -> select realm role `regulator` -> Assign.
+- Role mapping -> Assign role -> Filter by realm roles -> select realm role `External Auditor` -> Assign.
 
 
 Notes on roles and UI
- - The application recognises realm roles in priority order: `regulator` > `admin` > `merchant` > `customer`, but retains all granted roles for access checks.
- - Security mode toggling remains restricted to the `admin` role; regulators only receive read access.
- - On first visit to the Wallets tab, customer/merchant/admin accounts trigger `/bootstrap` to align wallet type and credit a one-time SGD 100 initial top-up. Regulator accounts remain read-only, and their profile is tagged with the `regulator` wallet type for visibility.
+- The application recognises realm roles in priority order: `External Auditor` > `admin` > `merchant` > `customer`, but retains all granted roles for access checks.
+- Security mode toggling remains restricted to the `admin` role; External Auditors only receive read access.
+- On first visit to the Wallets tab, customer/merchant/admin accounts trigger `/bootstrap` to align wallet type and credit a one-time SGD 100 initial top-up. External Auditor accounts remain read-only, and their profile is tagged with the `External Auditor` wallet type for visibility.
 
 Bootstrap (first login per user)
 - When Wallets opens, the app calls `POST /bootstrap` to:
@@ -74,8 +74,8 @@ Merchant
 Admin
 - Login as an admin -> Admin tab shows aggregate totals, but wallet IDs and balances are blurred. Admins can toggle security mode in the navbar.
 
-Regulator
-- Login as a regulator -> Admin tab displays the full Accounts Overview with wallet identifiers and balances.
+External Auditor
+- Login as an External Auditor -> Admin tab displays the full Accounts Overview with wallet identifiers and balances.
 
 
 API spot checks (PowerShell)
