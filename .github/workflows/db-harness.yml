@@ -1,0 +1,84 @@
+name: "DB Harness"
+
+on:
+  workflow_call:
+    inputs:
+      soft_fail:
+        type: string
+        required: false
+        default: 'ON'
+        description: "ON to keep pipeline green and running; OFF to fail strictly"
+
+permissions:
+  contents: read
+
+jobs:
+  harness:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DB_URL: postgresql://admin:123@localhost:5432/gigatal_db
+      DATABASE_URL: postgresql+psycopg://admin:123@localhost:5432/gigatal_db
+      DB_PGCRYPTO_KEY: ${{ secrets.DB_PGCRYPTO_KEY || 'change-me-dev-only' }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install deps (backend)
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt
+          pip install alembic
+
+      - name: Install psql client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Initialize database and app role
+        run: |
+          psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -c "CREATE ROLE admin LOGIN PASSWORD '123';"
+          psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 -c "CREATE DATABASE gigatal_db OWNER admin;"
+
+      - name: Run DB security harness
+        shell: pwsh
+        run: |
+          $db = "postgresql://admin:123@localhost:5432/gigatal_db"
+          $su = "postgresql://postgres:postgres@localhost:5432/postgres"
+          pwsh -File backend/scripts/run_security_tests.ps1 `
+            -DbUrl $db `
+            -SuperUrl $su `
+            -EnsureExtensions `
+            -EnsureExtensionsSuperUrl $su `
+            -AutoRemediateSchema -AutoCreateNoInherit `
+            -ReportPath "backend/run_report.json" `
+            -MarkdownPath "backend/run_report.md"
+
+      - name: Upload harness reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: db-harness-report
+          path: |
+            backend/run_report.json
+            backend/run_report.md
