@@ -56,9 +56,9 @@ def admin_dashboard(
     }
 
 
-@router.post("/top-ups", response_model=schemas.AdminTopUpResponse)
+@router.post("/top-ups", response_model=schemas.TopUpResponse)
 def admin_top_up_wallet(
-    payload: schemas.AdminTopUpRequest,
+    payload: schemas.TopUpRequest,
     db: Session = Depends(get_db),
     user: TokenUser = Depends(require_roles("admin")),
 ):
@@ -117,7 +117,7 @@ def admin_top_up_wallet(
     if not row:
         raise HTTPException(status_code=500, detail="Top-up failed unexpectedly")
 
-    return schemas.AdminTopUpResponse(
+    return schemas.TopUpResponse(
         tx_id=row["tx_id"],
         wallet_id=payload.wallet_id,
         currency=currency,

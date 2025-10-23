@@ -7,6 +7,7 @@ from .routers import users, wallets, transactions, bootstrap
 from .routers import security_mode as security_mode_router
 from .routers import admin as admin_router
 from .routers import merchant as merchant_router
+from .routers import topups as topups_router
 
 # security middleware
 from .middleware.security import SecurityHeadersMiddleware
@@ -50,6 +51,7 @@ app.include_router(transactions.router)
 app.include_router(bootstrap.router)
 app.include_router(security_mode_router.router)
 app.include_router(admin_router.router)
+app.include_router(topups_router.router)
 app.include_router(merchant_router.router)
 
 @app.get("/")
