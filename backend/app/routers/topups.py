@@ -1,5 +1,6 @@
 from decimal import Decimal, ROUND_HALF_UP
 from uuid import UUID as UUID_t
+import re
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import text
@@ -27,6 +28,31 @@ def get_topup_limits(
 ):
     return _limits_payload()
 
+
+def _clean_db_error(error: Exception | str, default: str = "Top-up failed") -> str:
+    if isinstance(error, Exception):
+        orig = getattr(error, "orig", None)
+        diag = getattr(orig, "diag", None) if orig is not None else None
+        if diag is not None and getattr(diag, "message_primary", None):
+            cleaned = diag.message_primary or ""
+        elif orig is not None:
+            cleaned = str(orig) or ""
+        else:
+            cleaned = str(error) or ""
+    else:
+        cleaned = error or ""
+
+    cleaned = cleaned.strip()
+    cleaned = cleaned.replace("psycopg.errors.RaiseException:", "")
+    cleaned = cleaned.replace("psycopg2.errors.RaiseException:", "")
+    cleaned = re.sub(r"\(psycopg(?:2)?\.errors\.[A-Za-z_]+\)\s*", "", cleaned)
+    if cleaned.startswith("(") and ")" in cleaned:
+        cleaned = cleaned.split(")", 1)[1]
+    for token in ("DETAIL:", "CONTEXT:", "[SQL:", "(Background"):
+        if token in cleaned:
+            cleaned = cleaned.split(token, 1)[0]
+    cleaned = cleaned.strip()
+    return cleaned or default
 
 @router.post("", response_model=schemas.TopUpResponse)
 def create_top_up(
@@ -93,10 +119,7 @@ def create_top_up(
         raise
     except Exception as exc:
         db.rollback()
-        sanitized = str(exc).replace("psycopg.errors.RaiseException:", "").replace("psycopg2.errors.RaiseException:", "")
-        sanitized = sanitized.split("\n")[0].strip()
-        sanitized = sanitized.split("DETAIL:", 1)[0].strip()
-        sanitized = sanitized or "Top-up failed"
+        sanitized = _clean_db_error(exc)
         if secure_mode and "daily top-up limit" in sanitized.lower():
             raise HTTPException(status_code=400, detail=sanitized) from exc
         if secure_mode and "amount exceeds configured maximum" in sanitized.lower():

@@ -1,4 +1,5 @@
 from decimal import Decimal, ROUND_HALF_UP
+import re
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
@@ -104,15 +105,12 @@ def admin_top_up_wallet(
         raise
     except Exception as exc:  # surface database constraint/validation errors
         db.rollback()
-        detail = str(exc)
+        detail = _clean_db_error(exc)
         if "amount exceeds configured maximum" in detail:
             raise HTTPException(status_code=400, detail="Amount exceeds configured maximum") from exc
-        sanitized = detail.replace("psycopg.errors.RaiseException:", "")
-        sanitized = sanitized.replace("psycopg2.errors.RaiseException:", "")
-        sanitized = sanitized.split("\n")[0].strip()
-        sanitized = sanitized.split("DETAIL:", 1)[0].strip()
-        sanitized = sanitized or "Top-up failed"
-        raise HTTPException(status_code=400, detail=sanitized) from exc
+        if not detail.lower().startswith("amount exceeds") and not detail.lower().startswith("daily top-up"):
+            detail = detail or "Top-up failed"
+        raise HTTPException(status_code=400, detail=detail) from exc
 
     if not row:
         raise HTTPException(status_code=500, detail="Top-up failed unexpectedly")
@@ -126,3 +124,27 @@ def admin_top_up_wallet(
         wallet_remaining=int(row["wallet_remaining"]),
         admin_remaining=int(row["admin_remaining"]),
     )
+def _clean_db_error(error: Exception | str, default: str = "Top-up failed") -> str:
+    if isinstance(error, Exception):
+        orig = getattr(error, "orig", None)
+        diag = getattr(orig, "diag", None) if orig is not None else None
+        if diag is not None and getattr(diag, "message_primary", None):
+            cleaned = diag.message_primary or ""
+        elif orig is not None:
+            cleaned = str(orig) or ""
+        else:
+            cleaned = str(error) or ""
+    else:
+        cleaned = error or ""
+
+    cleaned = cleaned.strip()
+    cleaned = cleaned.replace("psycopg.errors.RaiseException:", "")
+    cleaned = cleaned.replace("psycopg2.errors.RaiseException:", "")
+    cleaned = re.sub(r"\(psycopg(?:2)?\.errors\.[A-Za-z_]+\)\s*", "", cleaned)
+    if cleaned.startswith("(") and ")" in cleaned:
+        cleaned = cleaned.split(")", 1)[1]
+    for token in ("DETAIL:", "CONTEXT:", "[SQL:", "(Background"):
+        if token in cleaned:
+            cleaned = cleaned.split(token, 1)[0]
+    cleaned = cleaned.strip()
+    return cleaned or default
