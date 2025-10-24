@@ -8,14 +8,20 @@ export type SecurityModeStatus = {
   updated_by?: string | null
 }
 
-export type AdminTopUpPayload = {
+export type TopUpLimits = {
+  max_amount_cents: number
+  wallet_daily_limit: number
+  user_daily_limit: number
+}
+
+export type TopUpPayload = {
   wallet_id: string
   currency: string
   amount: string
   reason?: string | null
 }
 
-export type AdminTopUpResponse = {
+export type TopUpResponse = {
   tx_id: string
   wallet_id: string
   currency: string
@@ -23,6 +29,14 @@ export type AdminTopUpResponse = {
   new_balance: string
   wallet_remaining: number
   admin_remaining: number
+}
+
+export type WalletResolveResponse = {
+  wallet_id: string
+  currency: string
+  match_type: 'wallet_id' | 'email' | 'alias'
+  owner_email_masked?: string | null
+  owner_alias_masked?: string | null
 }
 
 export function useApi() {
@@ -61,8 +75,12 @@ export function useApi() {
       bootstrap: () => request('/bootstrap', { method: 'POST' }),
       securityMode: () => request('/security-mode') as Promise<SecurityModeStatus>,
       setSecurityMode: (enabled: boolean) => request('/security-mode', { method: 'PUT', body: JSON.stringify({ enabled }) }) as Promise<SecurityModeStatus>,
+      topUpLimits: () => request('/top-ups/limits') as Promise<TopUpLimits>,
+      topUp: (body: TopUpPayload) => request('/top-ups', { method: 'POST', body: JSON.stringify(body) }) as Promise<TopUpResponse>,
       adminDashboard: () => request('/admin/dashboard'),
-      adminTopUp: (body: AdminTopUpPayload) => request('/admin/top-ups', { method: 'POST', body: JSON.stringify(body) }) as Promise<AdminTopUpResponse>,
+      adminTopUp: (body: TopUpPayload) => request('/admin/top-ups', { method: 'POST', body: JSON.stringify(body) }) as Promise<TopUpResponse>,
+      resolveWallet: (identifier: string, currency: string) =>
+        request('/wallets/resolve', { method: 'POST', body: JSON.stringify({ identifier, currency }) }) as Promise<WalletResolveResponse>,
     }
   }, [base, refreshToken, token])
 }
