@@ -1,0 +1,37 @@
+name: CD - Deploy to PROD (EC2 via SSM)
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: ap-southeast-1
+  SSM_LOG_BUCKET: ${{ secrets.SSM_LOG_BUCKET }}
+
+jobs:
+  deploy_prod:
+    runs-on: ubuntu-latest
+    environment: prod
+    steps:
+      - name: Resolve image tag from ref
+        id: vars
+        run: echo "TAG=${GITHUB_REF_NAME:-${GITHUB_REF##*/}}" >> "$GITHUB_OUTPUT"
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_OIDC_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Deploy via SSM
+        run: |
+          TAG="${{ steps.vars.outputs.TAG }}"
+          aws ssm send-command \
+            --document-name "AWS-RunShellScript" \
+            --targets "Key=tag:Env,Values=prod" \
+            --parameters commands=["/opt/gigatal/materialize-env.sh prod","/opt/gigatal/deploy.sh prod ${TAG}"] \
+            --comment "Gigatal PROD deploy ${TAG}" \
+            --output-s3-bucket-name "${{ env.SSM_LOG_BUCKET }}" \
+            --region "${{ env.AWS_REGION }}"
