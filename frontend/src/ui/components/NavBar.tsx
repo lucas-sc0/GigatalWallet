@@ -5,8 +5,8 @@ import { useSecurityMode } from '../../services/SecurityModeProvider'
 export default function NavBar() {
   const { logout, hasRole } = useAuth()
   const { enabled, loading, setEnabled, canToggle, updatedAt, updatedBy, error } = useSecurityMode()
-  const canViewAdmin = hasRole('admin') || hasRole('regulator')
-  const adminNavLabel = hasRole('admin') ? 'Admin' : hasRole('regulator') ? 'Regulator' : 'Admin'
+  const canViewAdmin = hasRole('admin') || hasRole('External Auditor')
+  const adminNavLabel = hasRole('admin') ? 'Admin' : hasRole('External Auditor') ? 'External Auditor' : 'Admin'
 
   const linkCls = ({ isActive }: { isActive: boolean }) =>
     `px-3 py-1.5 rounded-lg hover:bg-gray-50 ${isActive ? 'bg-gray-100 font-medium' : ''}`
