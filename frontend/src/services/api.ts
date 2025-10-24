@@ -31,6 +31,14 @@ export type TopUpResponse = {
   admin_remaining: number
 }
 
+export type WalletResolveResponse = {
+  wallet_id: string
+  currency: string
+  match_type: 'wallet_id' | 'email' | 'alias'
+  owner_email_masked?: string | null
+  owner_alias_masked?: string | null
+}
+
 export function useApi() {
   const { token, refreshToken } = useAuth()
   const base = APP_CFG.BACKEND_URL
@@ -71,6 +79,8 @@ export function useApi() {
       topUp: (body: TopUpPayload) => request('/top-ups', { method: 'POST', body: JSON.stringify(body) }) as Promise<TopUpResponse>,
       adminDashboard: () => request('/admin/dashboard'),
       adminTopUp: (body: TopUpPayload) => request('/admin/top-ups', { method: 'POST', body: JSON.stringify(body) }) as Promise<TopUpResponse>,
+      resolveWallet: (identifier: string, currency: string) =>
+        request('/wallets/resolve', { method: 'POST', body: JSON.stringify({ identifier, currency }) }) as Promise<WalletResolveResponse>,
     }
   }, [base, refreshToken, token])
 }
