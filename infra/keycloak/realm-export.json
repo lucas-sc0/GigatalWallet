@@ -1,13 +1,28 @@
 {
   "realm": "wallet-realm",
-  "displayName": "Welcome to Digital Wallet",
+  "displayName": "Gigatal Wallet",
   "enabled": true,
   "registrationAllowed": true,
   "loginWithEmailAllowed": true,
   "duplicateEmailsAllowed": false,
-  "resetPasswordAllowed": true,
+  "passwordPolicy": "length(8) and upperCase(1) and lowerCase(1) and digits(1) and specialChars(1) and notUsername and notEmail",
+  "otpPolicyType": "totp",
+  "otpPolicyAlgorithm": "HmacSHA1",
+  "otpPolicyDigits": 6,
+  "otpPolicyPeriod": 30,
+  "requiredActions": [
+    {
+      "alias": "CONFIGURE_TOTP",
+      "name": "Configure OTP",
+      "providerId": "CONFIGURE_TOTP",
+      "enabled": true,
+      "defaultAction": true,
+      "priority": 10
+    }
+  ],
+  "resetPasswordAllowed": false,
   "verifyEmail": false,
-  "rememberMe": true,
+  "rememberMe": false,
   "defaultRole": {
     "name": "default-roles-wallet-realm",
     "description": "Default roles for new users of wallet-realm",
@@ -87,5 +102,40 @@
         "description": "External Auditor role with full oversight access"
       }
     ]
-  }
+  },
+  "users": [
+    {
+      "username": "merchant1",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "merchant1@gigatalwallet.com",
+      "credentials": [
+        { "type": "password", "value": "Abc123**", "temporary": false }
+      ],
+      "realmRoles": ["merchant"],
+      "requiredActions": ["CONFIGURE_TOTP"]
+    },
+    {
+      "username": "admin1",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "admin1@gigatalwallet.com",
+      "credentials": [
+        { "type": "password", "value": "Abc123**", "temporary": false }
+      ],
+      "realmRoles": ["admin"],
+      "requiredActions": ["CONFIGURE_TOTP"]
+    },
+    {
+      "username": "extaud1",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "extaud1@gigatalwallet.com",
+      "credentials": [
+        { "type": "password", "value": "Abc123**", "temporary": false }
+      ],
+      "realmRoles": ["External Auditor"],
+      "requiredActions": ["CONFIGURE_TOTP"]
+    }
+  ]
 }
