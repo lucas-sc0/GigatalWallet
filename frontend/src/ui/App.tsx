@@ -4,6 +4,7 @@ import MyWallets from './pages/MyWallets'
 import NavBar from './components/NavBar'
 import SendPage from './pages/Send'
 import Me from './pages/Me'
+import TopUp from './pages/TopUp'
 import Admin from './pages/Admin'
 import Merchant from './pages/Merchant'
 import Unavailable from './pages/Unavailable'
@@ -18,7 +19,7 @@ function AuthGate() {
 
 export default function App() {
   const { isAuthenticated, initializing, hasRole } = useAuth()
-  const canAccessAdmin = hasRole('admin') || hasRole('External Auditor')
+  const canAccessAdmin = hasRole('admin') || hasRole('regulator')
   if (initializing) return <AuthGate />
   if (!isAuthenticated) return null
 
@@ -30,6 +31,7 @@ export default function App() {
           <Route path="/" element={<Navigate to="/wallets" replace />} />
           <Route path="/wallets" element={<MyWallets />} />
           <Route path="/send" element={hasRole('customer') ? <SendPage /> : <Unavailable />} />
+          <Route path="/top-up" element={<TopUp />} />
           <Route path="/me" element={<Me />} />
           <Route path="/merchant" element={hasRole('merchant') ? <Merchant /> : <Unavailable />} />
           <Route path="/admin" element={canAccessAdmin ? <Admin /> : <Unavailable />} />

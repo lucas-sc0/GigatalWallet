@@ -1,6 +1,6 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../../services/AuthProvider'
-import { useApi, AdminTopUpResponse } from '../../services/api'
+import { useApi, TopUpResponse } from '../../services/api'
 
 type WalletRow = {
   user_id: string
@@ -34,7 +34,7 @@ type WalletOption = {
 }
 
 type TopUpSuccessState = {
-  payload: AdminTopUpResponse
+  payload: TopUpResponse
   currency: string
   walletLabel: string
 }
