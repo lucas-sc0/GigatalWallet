@@ -1,6 +1,6 @@
 from pydantic import BaseModel, Field, EmailStr, condecimal
 from pydantic.config import ConfigDict
-from typing import Optional
+from typing import Optional, Literal
 from datetime import datetime
 from uuid import UUID
 from decimal import Decimal
@@ -73,3 +73,16 @@ class TxnHistoryItem(BaseModel):
     dst_email: Optional[EmailStr] = None
     src_name: Optional[str] = None
     dst_name: Optional[str] = None
+
+
+class WalletResolveRequest(BaseModel):
+    identifier: str = Field(min_length=1, max_length=320)
+    currency: Optional[str] = Field(default=None, min_length=1, max_length=16)
+
+
+class WalletResolveResponse(BaseModel):
+    wallet_id: UUID
+    currency: str
+    match_type: Literal["wallet_id", "email", "alias"]
+    owner_email_masked: Optional[str] = None
+    owner_alias_masked: Optional[str] = None
