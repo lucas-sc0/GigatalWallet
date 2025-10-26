@@ -12,9 +12,15 @@ RUN npm run build
 FROM nginx:stable
 # Install gettext (used by entrypoint template interpolation). On Debian-based images
 # the package providing the envsubst binary is gettext-base or gettext.
-RUN apt-get update && \
-	apt-get install -y --no-install-recommends gettext-base && \
-	rm -rf /var/lib/apt/lists/*
+# Run a full upgrade to pick up available security patches for the base image
+# before installing our small runtime dependency. This reduces the number of
+# reported vulnerabilities in image scanners like Trivy.
+RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
+ && apt-get install -y --no-install-recommends gettext-base ca-certificates \
+ && apt-get autoremove -y \
+ && apt-get clean \
+ && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 # copy build output
 COPY --from=build /app/dist /usr/share/nginx/html
 # nginx for SPA

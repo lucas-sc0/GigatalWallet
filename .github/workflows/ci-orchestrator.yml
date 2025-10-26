@@ -371,6 +371,9 @@ jobs:
         run: |
           cd frontend
           npm ci
+          # Ensure Playwright browsers (and OS deps) are installed before running tests.
+          # `--with-deps` installs required system dependencies on Linux runners.
+          npm exec -- playwright install --with-deps
           npm run build
           npm exec -- playwright test --config=playwright.config.ts --reporter=list,html || true
       - name: Upload Playwright report
