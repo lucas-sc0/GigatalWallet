@@ -3,8 +3,12 @@ name: Tests - Backend (Pytest)
 
 on:
   workflow_call:
-    inputs: {}
-    secrets: {}
+    inputs:
+      soft_fail:
+        type: string
+        required: false
+        default: 'ON'
+        description: "ON to keep pipeline green and running; OFF to fail strictly"
 
 permissions:
   contents: read

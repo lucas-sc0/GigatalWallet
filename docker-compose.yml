@@ -6,7 +6,8 @@ services:
       POSTGRES_PASSWORD: walletpass
       POSTGRES_DB: walletdb
     ports:
-      - "5432:5432"
+      #- "5432:5432"
+      - 55432:5432
     volumes:
       - db_data:/var/lib/postgresql/data
       - ./infra/db/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro

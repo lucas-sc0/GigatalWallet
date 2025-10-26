@@ -73,11 +73,7 @@ def _ensure_required_client(claims: Dict[str, Any]) -> None:
             return
 
     logger.warning(
-        "Token rejected: required audience(s) %s not satisfied. aud=%s azp=%s resource_access=%s",
-        sorted(required_values),
-        audiences,
-        azp,
-        sorted(resources),
+        "Token rejected: required audience(s) not satisfied"
     )
     raise JWTError("Token missing required audience/client identifier")
 
@@ -106,7 +102,7 @@ def verify_jwt(token: str) -> Dict[str, Any]:
     kid = headers.get("kid")
     key = _jwk_for_kid(kid) if kid else None
     if not key:
-        logger.warning("Rejecting token: signing key not found for kid=%s", kid)
+        logger.warning("Rejecting token: signing key not found")
         raise JWTError("Signing key not found for token kid")
 
     try:
@@ -128,10 +124,10 @@ def verify_jwt(token: str) -> Dict[str, Any]:
 
     issuer = claims.get("iss")
     if not isinstance(issuer, str):
-        logger.warning("Token missing issuer claim: claims=%s", claims)
+        logger.warning("Token missing issuer claim")
         raise JWTError("Token missing issuer claim")
     if _ALLOWED_ISSUERS and issuer not in _ALLOWED_ISSUERS:
-        logger.warning("Token issuer %s not in allowed set %s", issuer, _ALLOWED_ISSUERS)
+        logger.warning("Token issuer not in allowed set")
         raise JWTError("Token issuer not allowed")
 
     _ensure_required_client(claims)

@@ -1,18 +1,23 @@
-# (Optional - more for PROD) Container image scanning: Trivy (container-scan.yml)
 name: Container/Repo Scan - Trivy
 on:
-  push:
-    branches: [never-trigger]
-  pull_request:
-    branches: [never-trigger]
+  workflow_call:
+    inputs:
+      soft_fail:
+        type: string
+        required: false
+        default: 'ON'
+        description: "ON to keep pipeline green and running; OFF to fail strictly"
+
+permissions:
+  contents: read
 
 jobs:
-  #Scan Repository
+  # Scan source code for vulnerabilities (SCA)
   trivy-repo:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Trivy FS Scan
+      - name: Trivy FS Scan (Source Code)
         uses: aquasecurity/trivy-action@0.28.0
         with:
           scan-type: 'fs'
@@ -22,7 +27,6 @@ jobs:
           exit-code: '1'
           severity: 'CRITICAL,HIGH'
 
-  #Scan Built Image:
   trivy-image:
     runs-on: ubuntu-latest
     steps:
@@ -37,4 +41,9 @@ jobs:
           format: 'table'
           exit-code: '1'
           severity: 'CRITICAL,HIGH'
-
+      - name: Upload Trivy scan report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-scan-report
+          path: trivy-report.txt

@@ -45,7 +45,7 @@ def get_current_user(authorization: Optional[str] = Header(None)) -> TokenUser:
     try:
         claims = verify_jwt(token)
     except Exception as e:
-        logger.warning("Token verification failed: %s", e)
+        logger.warning("Token verification failed")
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token") from e
     sub = claims.get("sub")
     if not isinstance(sub, str) or not sub:

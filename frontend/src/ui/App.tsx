@@ -19,7 +19,7 @@ function AuthGate() {
 
 export default function App() {
   const { isAuthenticated, initializing, hasRole } = useAuth()
-  const canAccessAdmin = hasRole('admin') || hasRole('External Auditor')
+  const canAccessAdmin = hasRole('admin') || hasRole('"External Auditor"')
   if (initializing) return <AuthGate />
   if (!isAuthenticated) return null
 

@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# EDIT if needed
+export AWS_REGION="${AWS_REGION:-ap-southeast-1}"
+export INSTANCE_ID="${INSTANCE_ID:-i-0b7588401aef9cdea}"
+export SSM_LOG_BUCKET="${SSM_LOG_BUCKET:-gigatal-ssm-logs-607420117246-ap-southeast-1}"
+
+read -r -d '' SSM_CMDS <<'EOF' || true
+set -euxo pipefail
+sudo mkdir -p /opt/gigatal/env
+sudo chown -R ec2-user:ec2-user /opt/gigatal || true
+
+# deploy.sh
+cat > /tmp/deploy.sh <<'DEP'
+#!/usr/bin/env bash
+set -euo pipefail
+ENV=${1:?env (dev|prod)}
+TAG=${2:?image tag}
+AWS_REGION="${AWS_REGION:-ap-southeast-1}"
+ACCOUNT_ID="${ACCOUNT_ID:-$(aws sts get-caller-identity --query Account --output text)}"
+ECR_REG="${ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
+WEB_IMG="${ECR_REG}/gw/web:${TAG}"
+API_IMG="${ECR_REG}/gw/api:${TAG}"
+KC_IMG="${ECR_REG}/gw/keycloak:${TAG}"
+export WEB_IMAGE="$WEB_IMG" API_IMAGE="$API_IMG" KEYCLOAK_IMAGE="$KC_IMG"
+
+cd /opt/gigatal
+aws ecr get-login-password --region "${AWS_REGION}" | docker login --username AWS --password-stdin "${ECR_REG}"
+docker compose -f docker-compose.prod.yml pull
+
+# Run DB migrations using api image if alembic is present
+if docker inspect --type=image "${API_IMG}" >/dev/null 2>&1; then
+  DB_URL="$(grep '^DATABASE_URL=' /opt/gigatal/env/api.env | cut -d'=' -f2- || true)"
+  if [ -n "${DB_URL}" ]; then
+    docker run --rm --network host -e DATABASE_URL="${DB_URL}" "${API_IMG}" sh -c 'command -v alembic >/dev/null && alembic upgrade head || true'
+  fi
+fi
+
+docker compose -f docker-compose.prod.yml up -d --remove-orphans
+docker image prune -f
+DEP
+sudo mv /tmp/deploy.sh /opt/gigatal/deploy.sh
+sudo chmod +x /opt/gigatal/deploy.sh
+sudo chown ec2-user:ec2-user /opt/gigatal/deploy.sh
+
+# materialize-env.sh
+cat > /tmp/materialize-env.sh <<'MAT'
+#!/usr/bin/env bash
+set -euo pipefail
+ENV=${1:-prod}
+PREFIX="/gigatal/${ENV}"
+OUTDIR="/opt/gigatal/env"
+mkdir -p "${OUTDIR}"
+
+# API
+API_DB="$(aws ssm get-parameter --name "${PREFIX}/api/DB_URL" --with-decryption --query Parameter.Value --output text)"
+cat > "${OUTDIR}/api.env" <<EOF
+DATABASE_URL=${API_DB}
+EOF
+
+# Keycloak
+KC_DB="$(aws ssm get-parameter --name "${PREFIX}/keycloak/DB_URL" --with-decryption --query Parameter.Value --output text)"
+KC_ADMIN="$(aws ssm get-parameter --name "${PREFIX}/keycloak/ADMIN_USER" --with-decryption --query Parameter.Value --output text)"
+KC_PASS="$(aws ssm get-parameter --name "${PREFIX}/keycloak/ADMIN_PASS" --with-decryption --query Parameter.Value --output text)"
+cat > "${OUTDIR}/keycloak.env" <<EOF
+KC_DB_URL=${KC_DB}
+KC_ADMIN=${KC_ADMIN}
+KC_PASS=${KC_PASS}
+EOF
+
+# Web (adjust if you front with ALB/TLS)
+cat > "${OUTDIR}/web.env" <<'EOF'
+BACKEND_URL=http://localhost:8000
+KEYCLOAK_URL=http://localhost:8080/auth
+KEYCLOAK_REALM=wallet-realm
+KEYCLOAK_CLIENT_ID=wallet-frontend
+EOF
+
+chown -R ec2-user:ec2-user "${OUTDIR}"
+MAT
+sudo mv /tmp/materialize-env.sh /opt/gigatal/materialize-env.sh
+sudo chmod +x /opt/gigatal/materialize-env.sh
+sudo chown ec2-user:ec2-user /opt/gigatal/materialize-env.sh
+
+# docker-compose.prod.yml
+cat > /tmp/docker-compose.prod.yml <<'YML'
+version: "3.8"
+services:
+  web:
+    image: ${WEB_IMAGE}
+    env_file: /opt/gigatal/env/web.env
+    ports: ["8080:80"]
+    depends_on: [api]
+  api:
+    image: ${API_IMAGE}
+    env_file: /opt/gigatal/env/api.env
+    ports: ["8000:8000"]
+  keycloak:
+    image: ${KEYCLOAK_IMAGE}
+    env_file: /opt/gigatal/env/keycloak.env
+    ports: ["8080:8080"]
+YML
+sudo mv /tmp/docker-compose.prod.yml /opt/gigatal/docker-compose.prod.yml
+sudo chown ec2-user:ec2-user /opt/gigatal/docker-compose.prod.yml
+EOF
+
+aws ssm send-command \
+  --instance-ids "${INSTANCE_ID}" \
+  --document-name "AWS-RunShellScript" \
+  --comment "Gigatal bootstrap: deploy/materialize/compose" \
+  --parameters commands="$(printf '%s\n' "${SSM_CMDS}")" \
+  --output-s3-bucket-name "${SSM_LOG_BUCKET}" \
+  --region "${AWS_REGION}"

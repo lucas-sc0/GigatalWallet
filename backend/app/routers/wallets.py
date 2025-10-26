@@ -138,8 +138,10 @@ def resolve_wallet_identifier(
             match_row = matches[0]
             match_type = "alias"
     else:
+        # SECURITY DEMO: Intentional SQL injection vulnerability when security mode is OFF
+        # This allows demonstrating SQLi attacks for educational purposes
         unsafe_identifier = identifier.replace("'", "''")
-        query = text(
+        query = text(  # nosec
             f"""
             SELECT w.id, w.currency, u.email, u.name
             FROM app_user u
