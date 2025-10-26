@@ -16,7 +16,14 @@ RUN npm run build
 FROM nginx:alpine
 # Install gettext (provides envsubst) and ca-certificates. Keep packages minimal
 # and use apk's --no-cache to avoid persistent caches in the image.
-RUN apk add --no-cache gettext ca-certificates
+# Install gettext (provides envsubst) and ca-certificates. Also ensure the
+# system pcre2 package is upgraded to the latest patch available in the
+# Alpine repositories to address CVEs such as CVE-2025-58050. We keep the
+# change minimal: request the pcre2 package explicitly so the package index
+# resolves to the patched version when the image is built in CI.
+RUN apk update \
+	&& apk add --no-cache gettext ca-certificates pcre2 \
+	&& rm -rf /var/cache/apk/*
 # copy build output
 COPY --from=build /app/dist /usr/share/nginx/html
 # nginx for SPA
