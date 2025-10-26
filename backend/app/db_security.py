@@ -36,7 +36,12 @@ class EncryptedText(TypeDecorator):
     WARNING: Use a strong key from a secret manager in production.
     """
 
-    impl = LargeBinary
+    # The migrations create the phone column as TEXT; using a LargeBinary
+    # implementation caused psycopg to expect bytes when the DB column is
+    # actually text, producing "bytes or buffer expected, got <class 'str'>"
+    # errors during flush/commit in tests. Use Text() so SQLAlchemy and the
+    # DB agree on the type.
+    impl = Text
     cache_ok = True
 
     def bind_expression(self, bindvalue):  # value -> database

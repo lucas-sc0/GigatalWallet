@@ -9,18 +9,14 @@ COPY . .
 RUN npm run build
 
 # --- runtime stage ---
-FROM nginx:stable
-# Install gettext (used by entrypoint template interpolation). On Debian-based images
-# the package providing the envsubst binary is gettext-base or gettext.
-# Run a full upgrade to pick up available security patches for the base image
-# before installing our small runtime dependency. This reduces the number of
-# reported vulnerabilities in image scanners like Trivy.
-RUN apt-get update \
- && apt-get upgrade -y --no-install-recommends \
- && apt-get install -y --no-install-recommends gettext-base ca-certificates \
- && apt-get autoremove -y \
- && apt-get clean \
- && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
+# Use a smaller Alpine-based runtime image to reduce the number of OS packages
+# in the final image surface. Alpine images are substantially smaller and often
+# yield fewer distribution-level CVEs in scanners (but note scanners may still
+# report issues — we'll re-run Trivy after this change and iterate if needed).
+FROM nginx:alpine
+# Install gettext (provides envsubst) and ca-certificates. Keep packages minimal
+# and use apk's --no-cache to avoid persistent caches in the image.
+RUN apk add --no-cache gettext ca-certificates
 # copy build output
 COPY --from=build /app/dist /usr/share/nginx/html
 # nginx for SPA
