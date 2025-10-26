@@ -1,5 +1,5 @@
 # --- build stage ---
-FROM node:20-alpine AS build
+FROM node:20-slim AS build
 WORKDIR /app
 COPY package*.json ./
 # IMPORTANT: install with dev deps
@@ -9,8 +9,12 @@ COPY . .
 RUN npm run build
 
 # --- runtime stage ---
-FROM nginx:alpine
-RUN apk add --no-cache gettext
+FROM nginx:stable
+# Install gettext (used by entrypoint template interpolation). On Debian-based images
+# the package providing the envsubst binary is gettext-base or gettext.
+RUN apt-get update && \
+	apt-get install -y --no-install-recommends gettext-base && \
+	rm -rf /var/lib/apt/lists/*
 # copy build output
 COPY --from=build /app/dist /usr/share/nginx/html
 # nginx for SPA

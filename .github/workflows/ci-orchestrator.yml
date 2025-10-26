@@ -197,9 +197,17 @@ jobs:
         run: |
           FOUND="$(find codeql-sarif -name '*.sarif' | head -n 1 || true)"
           if [ -n "$FOUND" ]; then
+            # Filter out results that reference generated Playwright reports to avoid
+            # overwhelming reviewdog with annotations from test artifacts.
+            TMP_SARIF=$(mktemp)
+            # Use jq to remove results that reference 'playwright-report' paths.
+            # If jq transformation fails for any reason, fall back to using the
+            # original SARIF so we don't block reporting.
+            jq '(.runs[]?.results) |= map(select( ([ .locations[]? .physicalLocation? .artifactLocation? .uri? ] | any(. != null and test("playwright-report")) ) | not))' "$FOUND" > "$TMP_SARIF" || cp "$FOUND" "$TMP_SARIF"
             reviewdog -f=sarif -name="codeql" \
               -reporter="${REPORTER}" -filter-mode=diff_context \
-              -level=warning -fail-on-error=false < "$FOUND"
+              -level=warning -fail-on-error=false < "$TMP_SARIF"
+            rm -f "$TMP_SARIF"
           fi
 
   # 3) Dependency audit (pip-audit)

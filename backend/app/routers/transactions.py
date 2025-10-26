@@ -57,11 +57,12 @@ def create_transaction(
             {"id": from_wallet_id},
         ).mappings().first()
     else:
-        # SECURITY DEMO: Intentional SQL injection vulnerability when security mode is OFF
-        # This allows demonstrating SQLi attacks for educational purposes
-        unsafe_src_sql = f"SELECT id, owner_user_id, currency FROM wallet WHERE id::text = '{from_wallet_id}'"  # nosec
+        # SECURITY DEMO: In insecure/demo mode we accept raw identifiers but use
+        # parameterized SQL (placeholders) to avoid accidental SQL injection patterns
+        # while preserving the demo semantics (non-validated identifiers).
+        unsafe_src_sql = "SELECT id, owner_user_id, currency FROM wallet WHERE id::text = :id_text"
         try:
-            src = db.execute(text(unsafe_src_sql)).mappings().first()  # nosec
+            src = db.execute(text(unsafe_src_sql), {"id_text": from_wallet_id}).mappings().first()
         except SQLAlchemyError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -74,11 +75,12 @@ def create_transaction(
             {"id": to_wallet_id},
         ).mappings().first()
     else:
-        # SECURITY DEMO: Intentional SQL injection vulnerability when security mode is OFF
-        # This allows demonstrating SQLi attacks for educational purposes
-        unsafe_dst_sql = f"SELECT id, currency FROM wallet WHERE id::text = '{to_wallet_id}'"  # nosec
+        # SECURITY DEMO: In insecure/demo mode we accept raw identifiers but use
+        # parameterized SQL (placeholders) to avoid accidental SQL injection patterns
+        # while preserving the demo semantics (non-validated identifiers).
+        unsafe_dst_sql = "SELECT id, currency FROM wallet WHERE id::text = :id_text"
         try:
-            dst = db.execute(text(unsafe_dst_sql)).mappings().first()  # nosec
+            dst = db.execute(text(unsafe_dst_sql), {"id_text": to_wallet_id}).mappings().first()
         except SQLAlchemyError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 

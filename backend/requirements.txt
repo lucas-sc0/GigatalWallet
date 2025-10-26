@@ -16,10 +16,16 @@ python-dotenv==1.0.1
 alembic==1.11.1
 
 # --- Auth / Security
-authlib==1.6.3
+# Upgraded to address CVEs reported by pip-audit:
+# - authlib: 1.6.3 -> 1.6.5 (fixes several GHSA advisories)
+# - python-jose: 3.3.0 -> 3.4.0 (PYSEC-2024-232 / PYSEC-2024-233)
+# Also pin ecdsa (transitive) to a patched release to ensure the
+# vulnerable transitive dependency is not present at runtime.
+authlib==1.6.5
 argon2-cffi==23.1.0  # Argon2id password hashing
-python-jose[cryptography]==3.3.0
+python-jose[cryptography]==3.4.0
 httpx==0.28.1
+ecdsa==0.19.2
 
 # --- Testing (dev-only, but useful for CI)
 pytest==7.4.2
