@@ -12,7 +12,8 @@ on:
       - feature/**
 
 permissions:
-  contents: read
+  contents: write
+  actions: write
 
 concurrency:
   group: ci-orchestrator-${{ github.ref }}

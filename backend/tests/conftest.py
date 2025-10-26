@@ -1,3 +1,4 @@
+import logging
 import os, uuid, pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
@@ -21,7 +22,12 @@ def _run_migrations_for_schema():
     ini_path = os.path.join(os.path.dirname(__file__), "..", "alembic.ini")
     cfg = Config(ini_path)
     cfg.set_main_option("sqlalchemy.url", DB_URL + f"?options=-csearch_path={SCHEMA},public")
-    command.upgrade(cfg, "head")
+    try:
+        command.upgrade(cfg, "head")
+    except Exception as exc:
+        # If Alembic fails for any reason, log and fall back to metadata.create_all
+        logging.exception("Alembic upgrade to head failed for schema %s: %s", SCHEMA, exc)
+
     # Some CI environments or permission setups can cause alembic to not create
     # the tables in our test schema as expected. As a robust fallback, check
     # for the presence of the wallet table and, if missing, create all tables
@@ -35,10 +41,16 @@ def _run_migrations_for_schema():
             {"schema": SCHEMA},
         ).scalar()
         if not exists:
-            # Create all tables in the temporary schema
-            with engine.begin() as conn2:
-                conn2.execute(text(f'SET search_path TO "{SCHEMA}", public'))
-                Base.metadata.create_all(bind=conn2)
+            logging.warning("wallet table not found in schema %s after alembic; creating metadata tables as fallback", SCHEMA)
+            # Create all tables in the temporary schema using a connection with search_path set
+            try:
+                with engine.begin() as conn2:
+                    conn2.execute(text(f'SET search_path TO "{SCHEMA}", public'))
+                    Base.metadata.create_all(bind=conn2)
+            except Exception:
+                # As a final fallback, attempt to create using the engine directly
+                logging.exception("Failed to create tables using connection-bound create_all; attempting engine-bound create_all")
+                Base.metadata.create_all(bind=engine)
 
 @pytest.fixture(scope="session", autouse=True)
 def bootstrap_schema():

@@ -11,7 +11,8 @@ on:
         description: "ON to keep pipeline green and running; OFF to fail strictly"
 
 permissions:
-  contents: read
+  contents: write
+  actions: write
 
 jobs:
   zap:
