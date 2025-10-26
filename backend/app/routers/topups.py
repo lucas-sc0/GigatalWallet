@@ -24,7 +24,7 @@ def _limits_payload() -> dict[str, int]:
 
 @router.get("/limits")
 def get_topup_limits(
-    user: TokenUser = Depends(require_roles("customer", "merchant", "admin", "regulator")),
+    user: TokenUser = Depends(require_roles("customer", "merchant", "admin", "External Auditor")),
 ):
     return _limits_payload()
 
@@ -58,7 +58,7 @@ def _clean_db_error(error: Exception | str, default: str = "Top-up failed") -> s
 def create_top_up(
     payload: schemas.TopUpRequest,
     db: Session = Depends(get_db),
-    user: TokenUser = Depends(require_roles("customer", "merchant", "admin", "regulator")),
+    user: TokenUser = Depends(require_roles("customer", "merchant", "admin", "External Auditor")),
 ):
     secure_mode = security_mode.is_enabled()
 

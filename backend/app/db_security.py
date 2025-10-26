@@ -40,10 +40,10 @@ class EncryptedText(TypeDecorator):
     cache_ok = True
 
     def bind_expression(self, bindvalue):  # value -> database
-        return pgp_sym_encrypt(bindvalue, text(f"'{PGCRYPTO_KEY}'"))
+        return pgp_sym_encrypt(bindvalue, PGCRYPTO_KEY)
 
     def column_expression(self, col):  # database -> value
-        return pgp_sym_decrypt(col, text(f"'{PGCRYPTO_KEY}'"))
+        return pgp_sym_decrypt(col, PGCRYPTO_KEY)
 
 
 def set_rls_context(conn: Connection, user_uuid: str | None):

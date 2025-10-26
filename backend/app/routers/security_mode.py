@@ -21,7 +21,7 @@ class SecurityModeUpdate(BaseModel):
 
 
 @router.get("", response_model=SecurityModeOut)
-def read_security_mode(_: TokenUser = Depends(require_roles("customer", "merchant", "admin"))):
+def read_security_mode(_: TokenUser = Depends(require_roles("customer", "merchant", "admin", "External Auditor"))):
     state = security_mode.get_state()
     return SecurityModeOut(**asdict(state))
 

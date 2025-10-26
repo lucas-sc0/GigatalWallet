@@ -19,7 +19,7 @@ router = APIRouter()
 def list_my_transactions(
     limit: int = 50,
     db: Session = Depends(get_db),
-    user: TokenUser = Depends(require_roles("customer", "merchant", "admin")),
+    user: TokenUser = Depends(require_roles("customer", "merchant", "admin", "External Auditor")),
 ):
     rows = db.execute(
         text("SELECT * FROM user_txn_history(:uid, :lim)"),
@@ -57,9 +57,11 @@ def create_transaction(
             {"id": from_wallet_id},
         ).mappings().first()
     else:
-        unsafe_src_sql = f"SELECT id, owner_user_id, currency FROM wallet WHERE id::text = '{from_wallet_id}'"
+        # SECURITY DEMO: Intentional SQL injection vulnerability when security mode is OFF
+        # This allows demonstrating SQLi attacks for educational purposes
+        unsafe_src_sql = f"SELECT id, owner_user_id, currency FROM wallet WHERE id::text = '{from_wallet_id}'"  # nosec
         try:
-            src = db.execute(text(unsafe_src_sql)).mappings().first()
+            src = db.execute(text(unsafe_src_sql)).mappings().first()  # nosec
         except SQLAlchemyError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -72,9 +74,11 @@ def create_transaction(
             {"id": to_wallet_id},
         ).mappings().first()
     else:
-        unsafe_dst_sql = f"SELECT id, currency FROM wallet WHERE id::text = '{to_wallet_id}'"
+        # SECURITY DEMO: Intentional SQL injection vulnerability when security mode is OFF
+        # This allows demonstrating SQLi attacks for educational purposes
+        unsafe_dst_sql = f"SELECT id, currency FROM wallet WHERE id::text = '{to_wallet_id}'"  # nosec
         try:
-            dst = db.execute(text(unsafe_dst_sql)).mappings().first()
+            dst = db.execute(text(unsafe_dst_sql)).mappings().first()  # nosec
         except SQLAlchemyError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
