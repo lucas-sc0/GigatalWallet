@@ -60,7 +60,11 @@ app.include_router(merchant_router.router)
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
     path = request.url.path or ""
-    if path.startswith("/top-ups") or path.startswith("/admin/top-ups"):
+    if (
+        path.startswith("/top-ups")
+        or path.startswith("/admin/top-ups")
+        or (path.startswith("/transactions") and request.method.upper() == "POST")
+    ):
         messages: list[str] = []
         for err in exc.errors():
             err_type = err.get("type", "")
