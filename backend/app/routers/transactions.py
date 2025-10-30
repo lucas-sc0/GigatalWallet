@@ -1,6 +1,6 @@
 from sqlalchemy.exc import SQLAlchemyError
 from html import escape
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, ROUND_HALF_UP, InvalidOperation
 from uuid import UUID as UUID_t
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -95,7 +95,10 @@ def create_transaction(
         if str(src["id"]) == resolved_dst_id:
             raise HTTPException(status_code=400, detail="Cannot send to the same wallet")
 
-    amount = Decimal(str(payload.amount)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    try:
+        amount = Decimal(str(payload.amount)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    except InvalidOperation as exc:
+        raise HTTPException(status_code=400, detail="Amount is too large.") from exc
     amount_cents = int((amount * 100).to_integral_value(rounding=ROUND_HALF_UP))
     if amount_cents <= 0:
         raise HTTPException(status_code=400, detail="Amount must be > 0")

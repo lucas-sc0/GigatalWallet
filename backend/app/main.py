@@ -2,6 +2,8 @@ import logging
 import os
 from fastapi import FastAPI, Depends, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.exceptions import RequestValidationError
+from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.responses import JSONResponse
 
 # Routers (keep demos/bank/anonymize temporarily for testing)
@@ -75,6 +77,38 @@ app.include_router(security_mode_router.router)
 app.include_router(admin_router.router)
 app.include_router(topups_router.router)
 app.include_router(merchant_router.router)
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    path = request.url.path or ""
+    if (
+        path.startswith("/top-ups")
+        or path.startswith("/admin/top-ups")
+        or (path.startswith("/transactions") and request.method.upper() == "POST")
+    ):
+        messages: list[str] = []
+        for err in exc.errors():
+            err_type = err.get("type", "")
+            if err_type in {"decimal_max_digits", "decimal_whole_digits"}:
+                messages.append("Amount is too large.")
+            elif err_type == "decimal_max_places":
+                messages.append("Amount must have at most two decimal places.")
+            elif err_type == "decimal_gt":
+                messages.append("Amount must be greater than zero.")
+            else:
+                msg = err.get("msg") or "Invalid input."
+                messages.append(msg)
+        simplified: list[str] = []
+        for msg in messages or ["Invalid request."]:
+            if msg not in simplified:
+                simplified.append(msg)
+        detail: str | list[str]
+        if len(simplified) == 1:
+            detail = simplified[0]
+        else:
+            detail = simplified
+        return JSONResponse(status_code=400, content={"detail": detail})
+    return await request_validation_exception_handler(request, exc)
 
 @app.get("/")
 def root():
