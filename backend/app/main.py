@@ -1,11 +1,11 @@
-from fastapi import FastAPI, Depends, Request
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.responses import JSONResponse
 
 # Routers (keep demos/bank/anonymize temporarily for testing)
-from .routers import health, user, wallet, demos, bank, anonymize
+from .routers import health, demos, bank, anonymize
 from .routers import users, wallets, transactions, bootstrap
 from .routers import security_mode as security_mode_router
 from .routers import admin as admin_router
@@ -14,15 +14,11 @@ from .routers import topups as topups_router
 
 # security middleware
 from .middleware.security import SecurityHeadersMiddleware
-from .dependencies import rls_context_dependency
 
-
-app = FastAPI(title="Digital Wallet API", dependencies=[Depends(rls_context_dependency)])
+app = FastAPI(title="Digital Wallet API")
 
 # Add security headers middleware early so all responses include headers
 app.add_middleware(SecurityHeadersMiddleware)
-
-# RLS context dependency is applied globally above
 
 # Allow frontend (React dev server)
 origins = [
@@ -43,8 +39,6 @@ app.add_middleware(
 
 # Routers
 app.include_router(health.router)
-app.include_router(user.router)
-app.include_router(wallet.router)
 app.include_router(demos.router)
 app.include_router(bank.router)  # to be removed after test
 app.include_router(anonymize.router)  # Testing Anonymization
