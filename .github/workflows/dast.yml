@@ -11,7 +11,8 @@ on:
         description: "ON to keep pipeline green and running; OFF to fail strictly"
 
 permissions:
-  contents: read
+  contents: write
+  actions: write
 
 jobs:
   zap:
@@ -60,7 +61,7 @@ jobs:
         uses: zaproxy/action-baseline@v0.12.0
         continue-on-error: true
         env:
-          GITHUB_TOKEN: ''
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           # Run baseline against the host root so the spider seeds are discovered
           target: 'http://localhost:8000'
@@ -69,6 +70,9 @@ jobs:
           allow_issue_writing: false
           # do not fail the job if the action classifies issues; we handle failures later
           fail_action: 'continue'
+          # Disable the action's built-in artifact upload which uses an invalid name
+          # We handle artifact upload manually in a separate step below
+          artifact_name: ''
 
       - name: Upload ZAP baseline reports
         if: always()

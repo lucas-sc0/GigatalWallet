@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import { useApi, SecurityModeStatus } from './api'
-import { useAuth } from './AuthProvider'
+import { useApi, SecurityModeStatus } from './api.js'
+import { useAuth } from './AuthProvider.js'
 
 type SecurityModeContextValue = {
   enabled: boolean

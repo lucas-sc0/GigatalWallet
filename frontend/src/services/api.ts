@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
-import { useAuth } from './AuthProvider'
-import { APP_CFG } from '../lib/config'
+import { useAuth } from './AuthProvider.js'
+import { APP_CFG } from '../lib/config.js'
 
 export type SecurityModeStatus = {
   enabled: boolean

@@ -138,24 +138,32 @@ def resolve_wallet_identifier(
             match_row = matches[0]
             match_type = "alias"
     else:
-        # SECURITY DEMO: Intentional SQL injection vulnerability when security mode is OFF
-        # This allows demonstrating SQLi attacks for educational purposes
-        unsafe_identifier = identifier.replace("'", "''")
-        query = text(  # nosec
-            f"""
+        # SECURITY DEMO: In insecure/demo mode we allow broad matching for
+        # educational purposes but use parameterized SQL placeholders instead
+        # of inline string interpolation to avoid flagged injection patterns.
+        query = text(
+            """
             SELECT w.id, w.currency, u.email, u.name
             FROM app_user u
             JOIN wallet w ON w.owner_user_id = u.id
             WHERE w.currency = :currency
               AND (
-                    w.id::text = '{unsafe_identifier}'
-                 OR lower(u.email) LIKE lower('%{unsafe_identifier}%')
-                 OR lower(u.name) LIKE lower('%{unsafe_identifier}%')
+                    w.id::text = :identifier_exact
+                 OR lower(u.email) LIKE lower(:email_like)
+                 OR lower(u.name) LIKE lower(:name_like)
               )
             LIMIT 1
             """
         )
-        match_row = db.execute(query, {"currency": currency}).mappings().first()
+        match_row = db.execute(
+            query,
+            {
+                "currency": currency,
+                "identifier_exact": identifier,
+                "email_like": f"%{identifier}%",
+                "name_like": f"%{identifier}%",
+            },
+        ).mappings().first()
         if not match_row:
             unresolved()
         try:

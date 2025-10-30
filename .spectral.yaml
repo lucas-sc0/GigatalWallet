@@ -1,9 +1,1 @@
 extends: "spectral:oas"
-
-# Optional: customize or disable specific rules here. Example:
-# rules:
-#   operation-operationId-unique:
-#     severity: error
-#     given: $.paths[*][*]
-#     then:
-#       function: truthy

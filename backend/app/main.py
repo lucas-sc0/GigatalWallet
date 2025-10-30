@@ -1,11 +1,13 @@
-from fastapi import FastAPI, Request
+import logging
+import os
+from fastapi import FastAPI, Depends, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.responses import JSONResponse
 
 # Routers (keep demos/bank/anonymize temporarily for testing)
-from .routers import health, demos, bank, anonymize
+from .routers import health, user, wallet, demos, bank, anonymize
 from .routers import users, wallets, transactions, bootstrap
 from .routers import security_mode as security_mode_router
 from .routers import admin as admin_router
@@ -14,11 +16,34 @@ from .routers import topups as topups_router
 
 # security middleware
 from .middleware.security import SecurityHeadersMiddleware
+from .dependencies import rls_context_dependency
 
-app = FastAPI(title="Digital Wallet API")
+
+# Control whether docs/openapi are exposed (disable in CI/production by default)
+enable_docs = os.getenv("DEV_DOCS_ALLOW", "").lower() in ("1", "true", "yes")
+app = FastAPI(
+    title="Digital Wallet API",
+    dependencies=[Depends(rls_context_dependency)],
+    docs_url="/docs" if enable_docs else None,
+    redoc_url="/redoc" if enable_docs else None,
+    openapi_url="/openapi.json" if enable_docs else None,
+)
+
+# Configure basic logging
+logging.basicConfig(level=logging.INFO)
+
+
+# Generic exception handler to avoid leaking stack traces/details to clients.
+@app.exception_handler(Exception)
+async def internal_exception_handler(request: Request, exc: Exception):
+    # Log full exception/server-side details but return a generic message to clients
+    logging.exception("Unhandled exception while processing request %s %s: %s", request.method, request.url, exc)
+    return JSONResponse(status_code=500, content={"detail": "Internal Server Error"})
 
 # Add security headers middleware early so all responses include headers
 app.add_middleware(SecurityHeadersMiddleware)
+
+# RLS context dependency is applied globally above
 
 # Allow frontend (React dev server)
 origins = [
@@ -39,6 +64,8 @@ app.add_middleware(
 
 # Routers
 app.include_router(health.router)
+app.include_router(user.router)
+app.include_router(wallet.router)
 app.include_router(demos.router)
 app.include_router(bank.router)  # to be removed after test
 app.include_router(anonymize.router)  # Testing Anonymization

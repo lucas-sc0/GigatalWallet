@@ -135,9 +135,12 @@ if (-not $SkipSeed) {
   Write-Host "[Phase] Seed Data" -ForegroundColor Cyan
   RunSql "INSERT INTO app_user (id,email,name,status) VALUES ('$User1','u1@test','U1','active') ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name;"
   RunSql "INSERT INTO app_user (id,email,name,status) VALUES ('$User2','u2@test','U2','active') ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name;"
-  # Wallet upserts (unique on owner_user_id,type)
-  RunSql "SELECT set_config('app.current_user_id','$User1',true); INSERT INTO wallet (id,owner_user_id,type,currency,status) VALUES (gen_random_uuid(),'$User1','customer','SGD','active') ON CONFLICT (owner_user_id,type) DO NOTHING;"
-  RunSql "SELECT set_config('app.current_user_id','$User2',true); INSERT INTO wallet (id,owner_user_id,type,currency,status) VALUES (gen_random_uuid(),'$User2','customer','SGD','active') ON CONFLICT (owner_user_id,type) DO NOTHING;"
+  # Wallet upserts (unique on owner_user_id,type,currency)
+  # The ON CONFLICT target must match an existing unique constraint. The wallet
+  # table defines a unique constraint on (owner_user_id,type,currency) so use the
+  # same columns here to avoid "no unique or exclusion constraint" errors.
+  RunSql "SELECT set_config('app.current_user_id','$User1',true); INSERT INTO wallet (id,owner_user_id,type,currency,status) VALUES (gen_random_uuid(),'$User1','customer','SGD','active') ON CONFLICT (owner_user_id,type,currency) DO NOTHING;"
+  RunSql "SELECT set_config('app.current_user_id','$User2',true); INSERT INTO wallet (id,owner_user_id,type,currency,status) VALUES (gen_random_uuid(),'$User2','customer','SGD','active') ON CONFLICT (owner_user_id,type,currency) DO NOTHING;"
 }
 $Results.seed.user1Exists = (QuerySingleValue "SELECT 1 FROM app_user WHERE id='$User1' LIMIT 1;") -eq '1'
 $Results.seed.user2Exists = (QuerySingleValue "SELECT 1 FROM app_user WHERE id='$User2' LIMIT 1;") -eq '1'

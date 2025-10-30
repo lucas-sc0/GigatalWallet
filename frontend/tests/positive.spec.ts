@@ -2,6 +2,6 @@ import { test, expect } from '@playwright/test';
 
 test('homepage displays title (positive)', async ({ page }) => {
   await page.goto('/');
-  // Verify expected UI text that exists in the app
-  await expect(page.locator('body')).toContainText('Digital Wallet Frontend');
+  // Assert title which is present even when an auth overlay is shown.
+  await expect(page).toHaveTitle(/Gigatal Wallet/i);
 });
